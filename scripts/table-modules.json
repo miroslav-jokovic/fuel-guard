@@ -4286,10 +4286,10 @@
       "layer": "core",
       "lifecycle": {
         "growth": "time",
-        "retention_days": null,
+        "retention_days": 30,
         "partition": null,
         "budget_rows_per_day": 50,
-        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
+        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. The mover deletes each row the minute intake has it. 30 days (lane M step (4), MAIN Q2 2026-12-09): a row that old is a bill with the worker off, or one given up on (0771) and listed on Mail reading for a person; the purge is the retention job's audited delete, and the file stays in Outlook."
       }
     },
     "mail_attachment_timeouts": {
@@ -4297,10 +4297,10 @@
       "layer": "core",
       "lifecycle": {
         "growth": "time",
-        "retention_days": null,
+        "retention_days": 30,
         "partition": null,
         "budget_rows_per_day": 5,
-        "why": "new in 0764 (lane M, MAIN Q2): one row per repair-bill attachment whose store timed out at the mail gateway, counted per Graph attachment id; the third timeout skips the file. Expected near zero (a 25 MB file storing in under 15 s is the normal case); budgeted 5 a day. No retention rule yet: lane M's step (4) adds the audited 30-day purge with the inbox's, and a skipped file is the record that a bill was not read."
+        "why": "new in 0771 (lane M, MAIN Q2): one row per repair-bill attachment whose store timed out at the mail gateway, counted per Graph attachment id; the third timeout skips the file. Expected near zero (a 25 MB file storing in under 15 s is the normal case); budgeted 5 a day. 30 days after the last try, purged with the inbox's rows by the retention job (lane M step (4)); until then a skipped file is the record that a bill was not read."
       }
     },
     "repair_bill_mails": {
