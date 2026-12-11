@@ -14,7 +14,6 @@ const DRIVER = "00000000-0000-4000-8000-0000000000e1";
 const SAMSARA = "281474976710655";
 const CLOSED_AT = "2026-12-09T15:00:00.000Z";
 const T0 = new Date("2026-12-10T16:00:00Z"); // 25 hours after the close
-const HOUR = 60 * 60_000;
 
 const summary = (over: Partial<BreakdownSummary> = {}): BreakdownSummary => ({
   id: CASE, unitKind: "truck", vehicleId: TRUCK, trailerId: null, status: "closed", openedFrom: "stop_lamp", openedByPolicy: "policy:repairs",
