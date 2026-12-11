@@ -91,6 +91,7 @@ ok("0448 present", MIGRATIONS.some((f) => f.startsWith("0448_document_reader_tab
 ok("0449 present", MIGRATIONS.some((f) => f.startsWith("0449_document_page_classes")));
 ok("0456 present", MIGRATIONS.some((f) => f.startsWith("0456_document_page_rotation")));
 ok("0735 present", MIGRATIONS.some((f) => f.startsWith("0735_document_reads_repair_bill_profile")));
+ok("0778 present", MIGRATIONS.some((f) => f.startsWith("0778_document_reading_rate_confirmation")));
 for (const f of MIGRATIONS)
   await db.exec(read(join("migrations", f)).replace(/create extension if not exists pgcrypto;?/gi, ""));
 
@@ -118,8 +119,13 @@ const VOCABULARIES = [
 // contract does not yet, each appended after the contract's own. Every one must still be ABSENT from the
 // contract, so the step that adds it to the contract fails here until it deletes its entry — the allowance
 // cannot outlive its reason.
-// Empty today: 0735's `repair_bill` (RW-B1a) left it when RW-B1 added the word to DOCUMENT_PROFILES.
-const SQL_AHEAD_OF_CONTRACT = {};
+// 0735's `repair_bill` (RW-B1a) left it when RW-B1 added the word to DOCUMENT_PROFILES.
+//   - 0778 (DSW-B1a, DISPATCH-WORKERS-PLAN E44): `rate_confirmation`, as a page class and as a profile, until DSW-B1b
+//     adds it to PAGE_CLASSES and DOCUMENT_PROFILES.
+const SQL_AHEAD_OF_CONTRACT = {
+  document_page_classes_page_class_check: ["rate_confirmation"],
+  document_reads_profile_check: ["rate_confirmation"],
+};
 const drift = [];
 for (const [table, conname, name, contract] of VOCABULARIES) {
   const sql = await checkLiterals(table, conname);
@@ -253,6 +259,10 @@ const C1 = (await classify(ORG, P1, "other")).rows[0]?.id;
 ok("a classifier verdict with its model and prompt is recorded", !!C1);
 ok("the classifier's verdict is the current class while it is the only one",
   JSON.stringify(await current(ORG, [P1])) === JSON.stringify([{ page_id: P1, page_class: "other", set_by: "classifier" }]));
+ok("a page may be classed a rate confirmation (0778, DSW-B1a)",
+  (await sqlstate(`insert into document_page_classes (org_id, page_id, page_class, set_by, model, prompt_version) values ($1, $2, 'rate_confirmation', 'classifier', 'm', 'p')`, [ORG, P2])) === null);
+ok("a page class outside PAGE_CLASSES is refused",
+  (await sqlstate(`insert into document_page_classes (org_id, page_id, page_class, set_by, model, prompt_version) values ($1, $2, 'invoice', 'classifier', 'm', 'p')`, [ORG, P2])) === "23514");
 ok("a classifier verdict without its model is refused",
   (await sqlstate(`insert into document_page_classes (org_id, page_id, page_class, set_by, prompt_version) values ($1, $2, 'bol', 'classifier', 'pc-1')`, [ORG, P1])) === "23514");
 ok("a classifier verdict without its prompt version is refused",
@@ -332,6 +342,8 @@ ok("a profile outside DOCUMENT_PROFILE_IDS is refused", (await sqlstate(
   `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'fuel_receipt', 'x')`, [ORG, S1])) === "23514");
 ok("a repair_bill read inserts (0735, RW-B1a)", (await sqlstate(
   `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'repair_bill', 'rb-1')`, [ORG, S1])) === null);
+ok("a rate_confirmation read inserts (0778, DSW-B1a)", (await sqlstate(
+  `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'rate_confirmation', 'rc-1')`, [ORG, S1])) === null);
 ok("a read of another carrier's source is refused", (await sqlstate(
   `insert into document_reads (org_id, source_id, profile, profile_version) values ($1, $2, 'shipping_document', 'x')`, [ORG, SX])) === "23503");
 ok("a direct UPDATE of a read's status is refused (only the RPC moves it)",
