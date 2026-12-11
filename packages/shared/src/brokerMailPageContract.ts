@@ -173,6 +173,33 @@ export type MailReadingSet = z.infer<typeof mailReadingSetSchema>;
 export const mailReadingRemoveSchema = z.object({ mailbox: z.string().trim().toLowerCase().min(3).max(320) });
 export type MailReadingRemove = z.infer<typeof mailReadingRemoveSchema>;
 
+/**
+ * Why a repair bill was not read (lane M step (4); 0771): the mover gave it up after ten failures, or the gateway
+ * skipped a file whose store timed out three times. Derived from the stored reason by the API, worded here once.
+ */
+export const BILL_NOT_READ_REASONS = ["damaged", "too_large", "reader_refused", "worker_refused", "store_timed_out", "other"] as const;
+export type BillNotReadReason = (typeof BILL_NOT_READ_REASONS)[number];
+export const BILL_NOT_READ_LABELS: Record<BillNotReadReason, string> = {
+  damaged: "The stored file was damaged",
+  too_large: "Larger than the reader takes (25 MB)",
+  reader_refused: "The document reader could not take it",
+  worker_refused: "The bills worker could not open it",
+  store_timed_out: "Too large to store in time",
+  other: "Could not be read",
+};
+export const mailReadingBillsSchema = z.object({
+  /** Bills stored and still on their way to the reader (not given up). */
+  waiting: z.number().int().nonnegative(),
+  /** Bills a person must look at in Outlook: newest first, at most 50. */
+  notRead: z.array(z.object({
+    mailbox: z.string(),
+    receivedAt: instant,
+    fileName: z.string().nullable(),
+    reason: z.enum(BILL_NOT_READ_REASONS),
+  })),
+});
+export type MailReadingBills = z.infer<typeof mailReadingBillsSchema>;
+
 export const brokerMailAdminSchema = z.object({
   settings: brokerMailSettingsSchema,
   gateway: z.object({
@@ -201,6 +228,8 @@ export const brokerMailAdminSchema = z.object({
   members: z.array(z.object({ userId: id, name: z.string() })),
   /** Mailboxes that left the roster but still open — IT has not taken them out of the mail group. */
   stillConnected: z.array(z.object({ mailbox: z.string(), unlinkedAt: instant.nullable(), lastProbeAt: instant.nullable() })),
+  /** Lane M step (4): the repair-bill inbox — how many wait, and which could not be read (0771). */
+  bills: mailReadingBillsSchema,
 });
 export type BrokerMailAdmin = z.infer<typeof brokerMailAdminSchema>;
 
