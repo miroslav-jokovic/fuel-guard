@@ -41,3 +41,17 @@ describe("the repair work order wiring (RW-F1w, D-RW51)", () => {
     for (const action of bills!.contract.actions) expect(executors[action], action).toBeDefined();
   });
 });
+
+describe("the road worker's wiring (RW-R3, MAIN)", () => {
+  it("loads the repairs playbook without a worker, and every action it declares has an executor beside it", async () => {
+    const { testEnv } = await import("../testing/testEnv.js");
+    const { opsExecutors, opsPlaybooks } = await import("./opsRegistry.js");
+    const env = testEnv({ SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "test-service-role" });
+    const repairs = opsPlaybooks(env).find((p) => p.contract.key === "repairs");
+    expect(repairs).toBeDefined();
+    // D-RW13: the worker joins only after the labelled replay's recordings; until then the code rule alone runs.
+    expect(repairs!.worker).toBeUndefined();
+    const executors = opsExecutors(env);
+    for (const action of repairs!.contract.actions) expect(executors[action], action).toBeDefined();
+  });
+});
