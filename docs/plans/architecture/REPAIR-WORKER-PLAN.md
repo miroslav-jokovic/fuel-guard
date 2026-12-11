@@ -459,7 +459,7 @@ with the `repair_bills` purpose (D-RW22).
 | Step | Lane | What | Waits on | Proven by |
 |---|---|---|---|---|
 | **RW-W1** | W | **Migration:** `repair_work_orders` + `repair_work_order_events` (RLS, append-only events, versioned move functions `draft_/act_on_repair_work_order`). Permission `maintenance.approve_work_orders` in `EDITABLE_PERMISSIONS`, derived to roles that manage Maintenance | — (starts now) | Matrix: only an approver's move reaches `approved`; every move writes an event with its person; a closed or rejected order refuses moves; org isolation (`rls.test.mjs` seeder pins the new tables) |
-| **RW-W2** | W | API + the **Open work orders** page: 360 work orders waiting for approval on top, with Approve, Edit and Reject (reason). Bell + desk row to approvers. Approve enqueues `fleetpal.open_work_order` (an executor stub until F1) | W1 on staging | Route tests org-scoped (`expectOrgScoped`); e2e-apply spec on the page; desk + phone screenshots in the PR (design check) |
+| **RW-W2** | W | API + the **Open work orders** page: 360 work orders waiting for approval on top, with Approve, Edit and Reject (reason). *(D-RW31: no bell or desk row — approvers see the waiting orders on Open work orders itself; shipped PR 3144)* ~~Bell + desk row~~ to approvers. Approve enqueues `fleetpal.open_work_order` (an executor stub until F1) | W1 on staging | Route tests org-scoped (`expectOrgScoped`); e2e-apply spec on the page; desk + phone screenshots in the PR (design check) |
 | **RW-W3** | W | Per-person grants of named permissions (Q-RW12 (a)), if the owner rules (a) | Q-RW12 | Matrix + route tests: a person granted by name passes the same check a role does |
 | **RW-M1** | M | **Migration:** the mail gateway's mailbox list becomes editable with purposes (D-RW22): derived dispatchers + admin-added rows + admin removals, all audited. `mailgw_begin_cycle` returns each mailbox **with its purposes** | — (starts now) | Matrix: an added mailbox appears in the cycle list with its purpose; a removed derived one does not; only the admin's door writes |
 | **RW-M2** | M | Settings › Broker mail → **Mail reading**: the list editor and each mailbox's Graph state ("Not connected — ask IT to add …"). Gateway: the attachment call for `repair_bills` only (D-RW23); the attachment bytes passed to the API's bill intake | M1 on staging | Gateway unit test: the allowlist holds exactly one new shape, refused for a `broker_mail` mailbox before any request; route + e2e tests; screenshots |
@@ -656,7 +656,7 @@ measurements on `origin/main` 2ce8b0403. **Where a ruling here differs from §4�
   without a person's approval in 360 (D-RW24).
   - The executor takes `{ breakdownId, approvedBy }`. It refuses unless an approving person holds
     `maintenance.approve_work_orders`.
-  - Lane R's "can wait" decision (RW-R4) is what records that approval on the breakdown case.
+  - A person's approval of the proposed issue on the breakdown case (RW-R3b, 0753) is that approval — not RW-R4.
   - An issue needs no work order. *How that approval reaches the engine follows D-RW41's `record_approval`, with
     the breakdown case as the record.*
 - **D-RW37 (B) — a bill with nothing open is a HAND-OFF in phase 1.**
@@ -861,7 +861,7 @@ and the coordinator merges it.
 | **RW-W7** | W | *(new, D-RW52)* migration 0752: draft door stores FleetPal WO/PO ids; one live 360 order per FleetPal WO | — | Matrix: stored at draft; second live draft on the same WO refused; a rejected one frees it |
 | **RW-W8** | W | *(new, D-RW52, D-RW53, D-RW56)* draft input carries the FleetPal ids; `attachRepairBill` + `maintenance.attach_repair_bill`; matcher reader for lane B; then the "Can wait" section | 0752 on staging; for the section, 0753 on staging | Recorder tests; screen PR with desk + phone shots |
 | **RW-F1o** | F | *(new, D-RW52)* reuse an office FleetPal work order and its jobs, never create; `office_job_missing` | RW-W8 | Recorder tests for both cases |
-| **RW-R3b** | R | *(new, D-RW55)* migration 0753 (issue proposal + approval on the case), then readers + exports | — | Matrix: a person without the permission is refused |
+| **RW-R3b** | R | *(new, D-RW55)* migration 0753 (issue proposal + approval on the case), then readers + exports | — | Matrix on 0753 (org, version, one approval); API route test: a person without `maintenance.approve_work_orders` refused before the door (D-RW60) — merged (PRs 3282–3284, 3292) |
 | **RW-F1i** | F | *(new, D-RW55)* `fleetpal.create_issue` onto a breakdown-issue port, `record_approval` | RW-R3b exports | Recorder tests; refuses a stale version or an unapproved case |
 | **RW-W1b** | W | **Migration only (0742):** D-RW33's three columns | — | Matrix: Approve refused while any is empty; values outside FleetPal's enums refused |
 | **RW-R1c** | R | **Migration only (0746, D-RW45):** D-RW38's `open_breakdown_as_policy` v2 | — | Matrix: the same source on a closed case returns it `{created:false, recorded:false}` and reopens nothing |
@@ -870,6 +870,48 @@ and the coordinator merges it.
 | **RW-B3** | B | *(changed)* also implements D-RW35's `readBillBytes` | 0743 on staging for its readers | As §5 |
 
 ---
+
+## 4f. Coordinator rulings, 2026-12-09 → 2026-12-11 (D-RW59–D-RW79)
+
+MAIN's rulings during the build, final unless the owner overrides. Full text and the per-lane orders that went with
+them: the lane reports folder's `2026-12-09-MAIN-audit-rulings.md` and the build brief.
+
+- **D-RW59 (F) — `fleetpal.create_issue` is `irreversible`, not `money`.** FleetPal has no delete for an issue and an
+  issue carries no amount. Approval stays `record_approval` (D-RW41, D-RW55): the person's approval on the case.
+- **D-RW60 (R, W, F) — the permission check is split as 0737 splits it.** The API route checks
+  `maintenance.approve_work_orders` before `approve_breakdown_issue`; lane F's executor re-proves it at run time; the
+  door checks org, case version and one approval only. SQL holds no copy of the permission matrix. Amends D-RW55.
+- **D-RW61 (R) — a trailer's case is piloted by the truck hauling it**, read when the run plans the action. No hauling
+  truck → Shadow for that action. The pilot list stays trucks.
+- **D-RW62 (engine) — Shadow does not use up a source's runs.** A source whose last run ended `held
+  attempts_exhausted` having only recorded `would_act` is started again once the playbook is above Shadow. Built, PR 3268.
+- **D-RW63 (W, F) — `repair_work_orders` is done only when FleetPal holds everything the order needs**
+  (`fleetpalMissing` empty, or `completed`).
+- **D-RW64 (W, F) — the office's FleetPal work order id is told apart by its origin** (`workOrderFromDraft`).
+- **D-RW65 (engine) — D-RW61's mechanism:** `OpsPlannedAction.pilotVehicleId`, read at plan time; a driver-facing
+  action with no vehicle runs in Shadow. Built, PR 3272.
+- **D-RW66 (all) — failures are visible before any worker is on.** A held or failed order run shows on Open work
+  orders ("Stuck"); a detector failure is counted on the warning desk's job result (lane R, merged). The CloudWatch
+  alarm on that count is still owed by the coordinator (§8).
+- **D-RW67–D-RW74** were the audit's per-lane rulings of 2026-12-09 (code cites D-RW67 for lane R's R#2: `repairs`
+  declares `followups.open_case` for its hand-offs). They were issued as per-lane orders, not numbered one by one; the
+  rulings file is their record. *Open item: number them individually if a later change needs to cite one.*
+- **D-RW75 (R, W) — `shop_now` drafts the 360 order with `submit:false`.** 0737 requires an estimate and the worker
+  never invents one: the person who calls the shop enters it and submits.
+- **D-RW76 (R) — a policy chooses a shop only through `choose_breakdown_shop_as_policy`** (0772; run check, version
+  lock, the org's own `repair_shops` row).
+- **D-RW77 (R, S) — the worker picks only a ranked shop with a FleetPal store**; none → hand-off. Adopting an Overture
+  place is a person's act.
+- **D-RW78 (W, R) — approving an order that carries a `breakdownId` writes a `linked` event on the case** (lane W's
+  route, `linkRepairWorkOrder`, PRs 3297 + 3305). That starts a `repairs` run, which messages the driver (consent and
+  pilot apply, D-RW65) and records `sent_to_driver` through 0772's policy act.
+- **D-RW79 (R) — a driver-send run ends `decide` with the legit reason `driver_sent`**, scored as the `shop_now`
+  outcome it completes, so the four outcomes stay four. It is legit only when the run's own `sent_to_driver` act is
+  read back after the act. Rejected: escalate (hands a finished case back to a person) and waiting (a held dead end).
+- **Executor lines (2026-12-11):** a lane PR that declares an action carries its own `opsExecutors` line — the registry
+  test needs it in the same PR.
+- **Open item (BLACK Q3, 2026-12-10):** a later "bill refused" act on a 360 order — releases the bill, back to
+  `in_fleetpal`, lane B hands the bill to a person. Not needed while bills run in Shadow.
 
 ## 5. Steps
 
@@ -894,7 +936,7 @@ worker stays `off` after release until the owner switches it.
 | **RW-R1** | R | Detectors → the unit's case: stop lamp + codes, open DVIR, tire worker hand-off, driver reply / 360 Chat (AI read into facts); migration widening `opened_from` (changed CHECK → its writer ships in a later merge) | — | Matrix: second signal → event, not second case; recorder tests per source |
 | **RW-R2** | R | Research tools (D-RW12) over existing readers | R1 | Tool tests: maker-specific code reads "needs a scan"; history counts match FleetPal fixtures |
 | **RW-R3** | R | `repairs` worker: card, prompt, outcomes; `can_wait` → `fleetpal.create_issue` + driver message | R2, F1 | Labelled replay (D-RW13): 0 wrong `can_wait` on labelled `shop_now`/`tow` |
-| **RW-R4** | R | `shop_now`: RS6 list → pick → `fleetpal.create_work_order` at store → driver message; case → `driver_sent` | R3, S1 | Replay + e2e on staging with the test unit |
+| **RW-R4** | R | *Replaced by the §4c row and D-RW75–D-RW79 (§4f).* `shop_now` → pick a ranked shop with a FleetPal store → 360 draft there (`submit:false`) → a person enters the estimate and approves → `linked` event → the run messages the driver and records `driver_sent` | R3, S1, 0772 | §4f |
 | **RW-R5** | R | `tow`/over-limit approval; close loop: WO completed (sync) → case closed; driver "fixed?" check-back; same VMRS system within 30 days reopens a linked case | R4, B4 | Recorder tests |
 | **RW-V1** | V | Later: Telnyx call to the chosen shop ("can you take it, when") | ORC-V1 live | ORC lane V's gates |
 
@@ -968,7 +1010,7 @@ Process v2 applies (`orchestrator-log/2026-12-02-process-v2.md`):
 | RB3 | Graph app may reach every mailbox | IT request, Q-RW2 | Yes |
 | RB4 | No spend limits | Q-RW5 | Maintenance manager |
 | RB5 | Drivers cannot be texted (0 consents, M10) | ORC CN0/CN1 (idling's) | Already on the idling path |
-| RB6 | Shop search engine not built | RW-S1 (RS4, RS6) | No |
+| RB6 | Shop search engine built (S1b PR 3167, S1c PR 3199) and read by the road worker (`nearby_shops`, PR 3295); Overture places not loaded yet (owner O1) | RW-S1 | No |
 
 ## 9. Staging checks (what a PGlite matrix cannot prove)
 
