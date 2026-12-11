@@ -1149,7 +1149,8 @@ or the question named.
   their data is empty for every unit (M20, M21): failing closed would show nothing at all. Until they are
   recorded, the trailer's length and the heaviest load we accept per trailer type are company rules a person
   types once (§16.2), the proposal says which rules were not checked, and DSW-S5 does not open while a rule of
-  this kind has neither data nor a company rule behind it.
+  this kind has neither data nor a company rule behind it. **Licence restrictions are general in Shadow only:**
+  nothing is shown while a licence restriction is not checked (MAIN's ruling on RULES Q6, 2026-12-11).
 - **D-DSW72. Benchmarks compare like with like, or are not shown.** A band used against a posting is built
   from our loads that are not repeated-amount freight (M13) and says how few that is; it is dated by pickup,
   not delivery; it is per trailer type, so none reaches LOG-5 until DSW-P0b says what each trailer is (M20);
