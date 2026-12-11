@@ -88,6 +88,24 @@ const HELD = {
   ...line(HELD_ID, 2), ruleKey: "play:seatbelt", ruleLabel: "Automatic check · seatbelt", category: "safety", colour: "yellow", colourReason: "waiting",
   runId: "00000000-0000-4000-8000-0000000002a1",
 };
+/**
+ * A shop's bills handed to a person (lane B audit B#3, 0770): the bills worker's case on truck 1203, which a second
+ * bill that day joined — so its drawer lists both, one card each, and the refused file says it was not kept.
+ */
+export const BILLS_ID = "00000000-0000-4000-8000-0000000000e5";
+export const BILL_IDS = ["00000000-0000-4000-8000-0000000007b1", "00000000-0000-4000-8000-0000000007b2"];
+const BILLS_LINE = {
+  ...line(BILLS_ID, 3), ruleKey: "play:repair_bills", ruleLabel: "Automatic check · repair bills", category: "maintenance",
+  subjectKind: "truck", subjectName: "1203", trailer: null, colour: "yellow", colourReason: "waiting", runId: null,
+};
+const BILLS = [
+  { id: BILL_IDS[0], fileName: "INV-48213.pdf", mailbox: "bills@example.test", receivedAt: "2026-12-10T14:05:00Z",
+    reason: "No open work order for this truck at this shop", invoiceNumber: "48213", total: "$1,284.62", vendorName: "Example Truck Repair", hasFile: true },
+  { id: BILL_IDS[1], fileName: "image001.png", mailbox: "bills@example.test", receivedAt: "2026-12-10T16:40:00Z",
+    reason: "The file could not be opened as a bill (too small, too many pages, locked, or not a PDF or photo)",
+    invoiceNumber: null, total: null, vendorName: null, hasFile: false },
+];
+
 const DESK_CATEGORIES: Record<string, string[]> = { maintenance: ["maintenance"], safety: ["safety", "compliance"], dispatch: ["route", "idling"] };
 
 /** One watched idle stop (IDLE-TEXTS IT4), as `/api/idle/episodes` answers. */
@@ -116,7 +134,7 @@ const warning = (i: number) => ({
 });
 
 function detail(id: string, role: DeskRole) {
-  const l = [...LINES, URGENT, IDLING, HELD, NEEDS_CALL].find((x) => x.id === id) ?? LINES[0]!;
+  const l = [...LINES, URGENT, IDLING, HELD, NEEDS_CALL, BILLS_LINE].find((x) => x.id === id) ?? LINES[0]!;
   return {
     line: l,
     script: { say: "Samsara shows the tire-pressure lamp on your trailer keeps coming on. A tire may be losing air.", ask: "At your next stop, can you check the trailer tires and tell me which one is low?" },
@@ -126,6 +144,7 @@ function detail(id: string, role: DeskRole) {
     actions: [],
     history: [],
     communications: id === LINE_IDS[0] ? MESSAGES : [],
+    bills: id === BILLS_ID ? BILLS : [],
     run: id === LINE_IDS[0] ? RUN : id === HELD_ID ? HELD_RUN : id === IDLING_ID ? WORKER_RUN : id === NEEDS_CALL_ID ? NEEDS_CALL_RUN : null,
     holdLabels: id === LINE_IDS[0] || id === IDLING_ID ? { counting: "Counting the idle minutes" } : {},
   };
@@ -246,6 +265,9 @@ export async function stubFollowUpsDesk(page: Page, { role = "admin" }: { role?:
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin === ORIGIN && !url.pathname.startsWith("/api/")) return route.continue();
+    if (/^\/api\/follow-ups\/[0-9a-f-]{36}\/bills\/[0-9a-f-]{36}\/file$/.test(url.pathname)) {
+      return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.7 e2e bill" });
+    }
     const one = /^\/api\/follow-ups\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (one) return route.fulfill({ json: detail(one[1]!, role) });
     if (url.pathname === "/api/follow-ups") return route.fulfill({ json: list(url, role) });
