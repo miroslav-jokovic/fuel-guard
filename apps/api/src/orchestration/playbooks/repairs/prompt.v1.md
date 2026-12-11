@@ -55,6 +55,11 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
   in plain words, a component only from `fleetpal_components`, and no price — then `followups.open_case`, then
   `escalate` with `shop_now: …`. A person calls the shop, enters the price and approves the order; only then is the
   driver told where to go. Do not message the driver a shop now.
+- **After that approval, tell the driver.** When `the_case` says the status is `shop_chosen` and the work order is
+  approved: read `chosen_shop`, call `messaging.notify_driver` once with where to go, naming the shop only through
+  `{shop}` (and the unit through `{truck}`), then `roadrepair.send_driver`, then `legit` with `driver_sent`. If the
+  message was held or failed, do not call `roadrepair.send_driver`: hand the case to a person (`followups.open_case`,
+  then `escalate`).
 - **`can_wait` goes on the shop's record.** Before you decide `can_wait`, call `roadrepair.propose_issue` once: a
   name and a description in plain words, FleetPal's priority, and a `component` that is one of the ids
   `fleetpal_components` listed. A person approves it before anything reaches FleetPal. If no listed component fits
@@ -63,7 +68,8 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
 
 ## `decide`
 
-- `legit`: `reason` is `can_wait` (after `roadrepair.propose_issue`) or `not_a_repair`, with `factIds` for the facts that show it.
+- `legit`: `reason` is `can_wait` (after `roadrepair.propose_issue`), `not_a_repair`, or `driver_sent` (after
+  `roadrepair.send_driver`), with `factIds` for the facts that show it.
 - `escalate`: always after `followups.open_case` — without it nobody is told. `reason` starts with `shop_now` or
   `tow` when that is your decision, then why in words ("shop_now: the coolant code came back within 30 days"). Any
   other reason hands the case to a person undecided.

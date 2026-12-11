@@ -180,7 +180,7 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
     return { content: { done: step?.outcome === "would_act" ? "Recorded, not sent: this worker is in shadow." : "Done." } };
   };
 
-  const validateFinal = (input: unknown) => {
+  const validateFinal = async (input: unknown) => {
     const p = opsDecideSchema.safeParse(input);
     if (!p.success) return { ok: false as const, error: p.error.issues.map((i) => `${i.path.join(".") || "decide"}: ${i.message}`).join("; ") };
     const v = p.data;
@@ -197,6 +197,11 @@ export async function runTurn(d: OpsRunnerDeps, x: TurnInput): Promise<TurnOutco
       }
     }
     if (v.outcome === "legit" && !card.legitReasons.includes(v.reason)) return { ok: false as const, error: `legit's reason must be one of: ${card.legitReasons.join(", ")}.` };
+    // D-RW79: a close the worker's record must show (the road worker's `driver_sent` names THIS run's own send).
+    if (v.outcome === "legit" && w.confirmLegit) {
+      const refused = await w.confirmLegit(v.reason, run).catch((e: unknown) => `the record could not be read (${e instanceof Error ? e.message : String(e)}); do not close it this way`);
+      if (refused) return { ok: false as const, error: refused };
+    }
     return { ok: true as const, value: v };
   };
 
