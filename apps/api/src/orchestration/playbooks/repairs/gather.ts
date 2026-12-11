@@ -8,6 +8,7 @@
 //                                  left the pickup)
 //   the shop's record              fleetpal `readUnitShopRecord` (open orders, open defects, PM)
 //   repairs in 90 days             fleetpal `readWorkOrdersOnUnits` + `readComponentCodes` (VMRS)
+//   shops near the unit            repair search `findRepairShops` (RS6, RW-R4; `shopsGather.ts`)
 // Every reader is org-scoped (the API reads with the service role, which bypasses RLS); the recorder test proves it.
 //
 // ── WHAT IT CANNOT READ, NAMED (D-RW12, the brief's "assumption-free") ────────────────────────────────────────────
@@ -19,13 +20,15 @@
 //   orders with `codesKnown: false`, and the tool says so.
 // • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts } from "@silvicom/shared";
+import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts, RepairsShopsFact } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { readComponentCodes, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
 import { readLoadForRoute, readTrailersOnLoads, readTruckLoadPlans } from "../../../modules/loads/index.js";
-import { readBreakdown } from "../../../modules/roadrepair/index.js";
+import { readBreakdown, type ShopSearchInput, type ShopSearchResult } from "../../../modules/roadrepair/index.js";
 import { readFleetIdentities } from "../../../modules/roster/index.js";
 import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
+import { findRepairShops } from "../../repairShopSearch.js";
+import { shopSearchInputOf, shopsFactOf } from "./shopsGather.js";
 
 /** How far back the repair history is read: the longest window the tool counts (`REPAIRS_HISTORY_DAYS`). */
 const HISTORY_MS = 90 * 86_400_000;
@@ -41,6 +44,8 @@ export interface RepairsGatherDeps {
   readLoad(orgId: string, vehicleId: string): Promise<Extract<RepairsFacts["load"], { ref: string | null }> | null>;
   readShop(orgId: string, unit: RepairsFacts["unit"], odometerMiles: number | null, now: Date): Promise<RepairsFacts["shop"]>;
   readRepairs(orgId: string, unit: RepairsFacts["unit"], now: Date): Promise<RepairsFacts["repairs"]>;
+  /** RW-R4: repair search's ranked shops (RS6, `orchestration/repairShopSearch.ts`), asked per `shopsGather.ts`. */
+  searchShops(orgId: string, input: ShopSearchInput): Promise<ShopSearchResult>;
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -104,7 +109,11 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
     orUnknown("shop record", () => d.readShop(orgId, unit, truck?.odometerMiles ?? null, now)),
     orUnknown("repair history", () => d.readRepairs(orgId, unit, now)),
   ]);
-  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs };
+  // After the reads above: the search needs this turn's position and load (`shopsGather.ts`).
+  const asked = shopSearchInputOf(c, unit, position, load, now);
+  const shops: RepairsShopsFact =
+    "unknownWhy" in asked ? asked : await orUnknown("shop search", async () => shopsFactOf(await d.searchShops(orgId, asked.input), asked.chipFrom));
+  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs, shops };
 }
 
 /** The real readers. `env` is for FleetPal's live VMRS codes (`readComponentCodes`). */
@@ -143,6 +152,7 @@ export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGa
         odometerMiles: r.pm.odometerMiles,
       };
     },
+    searchShops: (orgId, input) => findRepairShops(admin, env, orgId, input),
     readRepairs: async (orgId, unit, now) => {
       const ids = unit.kind === "truck" ? { vehicleIds: [unit.id], trailerIds: [] } : { vehicleIds: [], trailerIds: [unit.id] };
       const wo = await readWorkOrdersOnUnits(admin, orgId, ids, new Date(now.getTime() - HISTORY_MS).toISOString(), now.toISOString());
