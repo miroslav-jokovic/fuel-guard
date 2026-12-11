@@ -4,7 +4,7 @@ import type { OpsSwitches } from "../../../modules/ops/index.js";
 import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supabaseRecorder.js";
 import { detectRepairSignals, freshRepairsKinds, type BreakdownSignalInput, type RepairsDetectorDeps } from "./detector.js";
 import { repairsDetectorReaders } from "./readers.js";
-import type { Env } from "../../../env.js";
+import { testEnv } from "../../../testing/testEnv.js";
 
 // RW-R1b (D-RW15): the detectors open or update a unit's ONE breakdown case from the stop lamp and open DVIRs, and
 // only when the `repairs` worker is on (`act`) for that truck and the roadrepair module is on. Anything less counts
@@ -201,7 +201,7 @@ function recorded(warnings: Record<string, unknown>[], door: unknown = { id: "bd
     rpc: { org_module_enabled: true, open_breakdown_as_policy: door },
   });
   const store = { readSwitches: async (orgId: string, key: string) => { expect([orgId, key]).toEqual([ORG, "repairs_cases"]); return switches(); } };
-  return { rec, deps: repairsDetectorReaders(rec.client, store, {} as Env) };
+  return { rec, deps: repairsDetectorReaders(rec.client, store, testEnv()) };
 }
 const doorCalls = (rec: ReturnType<typeof createSupabaseRecorder>) => rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
 
@@ -252,7 +252,7 @@ describe("repairs detector, real readers and door (RW-R1d)", () => {
       rpc: (fn) => fn === "org_module_enabled" ? true
         : (n++ === 0 ? { error: { code: "BD001", message: "not_found" } } : { id: "bd-1", created: true, recorded: true }),
     });
-    const real = repairsDetectorReaders(rec2.client, { readSwitches: async () => switches() });
+    const real = repairsDetectorReaders(rec2.client, { readSwitches: async () => switches() }, testEnv());
     expect(await detectRepairSignals(real, ORG)).toMatchObject({ signals: 2, refused: 1, opened: 1 });
     expect(doorCalls(rec2)).toHaveLength(2);
   });
@@ -262,7 +262,7 @@ describe("repairs detector, real readers and door (RW-R1d)", () => {
       tables: { samsara_warnings: [stored({})], vehicles: [{ id: TRUCK, samsara_vehicle_id: "sam-truck-1", unit_number: "101", assigned_driver_id: null }], trailers: [], drivers: [] },
       rpc: (fn) => (fn === "org_module_enabled" ? true : { error: { code: "57014", message: "statement timeout" } }),
     });
-    await expect(detectRepairSignals(repairsDetectorReaders(rec.client, { readSwitches: async () => switches() }), ORG)).rejects.toThrow(/statement timeout/);
+    await expect(detectRepairSignals(repairsDetectorReaders(rec.client, { readSwitches: async () => switches() }, testEnv()), ORG)).rejects.toThrow(/statement timeout/);
   });
 });
 

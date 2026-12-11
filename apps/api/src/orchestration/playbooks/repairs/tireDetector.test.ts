@@ -5,7 +5,7 @@ import { createSupabaseRecorder, expectOrgScoped } from "../../../testing/supaba
 import type { BreakdownSignalInput } from "./detector.js";
 import { repairsTireReaders } from "./readers.js";
 import { detectTireHandoffs, type TireDetectorDeps } from "./tireDetector.js";
-import type { Env } from "../../../env.js";
+import { testEnv } from "../../../testing/testEnv.js";
 
 // RW-R1t (D-RW42, D-RW43, D-RW44): what the tire workers hand to the shop opens or updates the unit's ONE breakdown
 // case as policy:repairs, opened_from tire_worker, keyed by tireHandoff.ts. Which facts are handed over is
@@ -194,7 +194,7 @@ describe("repairs tire detector (RW-R1t)", () => {
       },
       rpc: { org_module_enabled: true, open_breakdown_as_policy: { id: "bd-1", created: true, recorded: true } },
     });
-    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } }, {} as Env);
+    const deps = repairsTireReaders(rec.client, { readSwitches: async (o: string, key: string) => { expect([o, key]).toEqual([ORG, "repairs_cases"]); return switches(); } }, testEnv());
     expect(await detectTireHandoffs(deps, ORG, NOW)).toMatchObject({ handoffs: 1, opened: 1 });
     const door = rec.rpcs().filter((c) => c.fn === "open_breakdown_as_policy");
     expect(door).toEqual([{ fn: "open_breakdown_as_policy", args: { p_org: ORG, p_policy: "policy:repairs", p_input: {
