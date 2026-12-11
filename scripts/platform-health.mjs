@@ -33,8 +33,11 @@ import { pathToFileURL } from "node:url";
 import { chooseRecipients, readTable, sendEmail, sendSms, fitSms } from "./release-notify.mjs";
 
 const OK_MAINTENANCE = new Set(["ok", "pending"]);
-/** apps/api/src/lib/schedulerHealth.ts — `handover` is a deploy or a take-over in progress (D-RLY3). */
-const OK_LANE = new Set(["held", "handover"]);
+/**
+ * apps/api/src/lib/schedulerHealth.ts — `handover` is a deploy or a take-over in progress (D-RLY3); `off` is a lane
+ * the environment's own <env>.env switched off (production's `dispatch` until DSW-B3, D-DSW122).
+ */
+const OK_LANE = new Set(["held", "handover", "off"]);
 /** apps/api/src/modules/org/storageBackupHealth.ts — `off` is a deployment decision, shown as itself. */
 const OK_BACKUP = new Set(["off", "pending", "ok"]);
 
@@ -166,7 +169,9 @@ function laneWhat(problem) {
       ? "the EFS feeds and the fuel-card sync (normally on @fleetguard/api)"
       : lane === "general"
         ? "Samsara, scoring, digests, reconciles and sweeps (normally on the worker service)"
-        : `the "${lane}" scheduler lane`;
+        : lane === "dispatch"
+          ? "the dispatch workers' jobs (normally on the worker-dispatch container, DSW-R0)"
+          : `the "${lane}" scheduler lane`;
   if (state === "missing") return `No process has ever run ${work}. A deploy is missing it or SCHEDULER_LANES leaves it out.`;
   if (state === "unknown") return `The API could not read who is running ${work} — the database may be unreachable.`;
   return `Nothing has run ${work} for over two minutes — the process that holds it has stopped or cannot renew its lease.`;
@@ -291,6 +296,7 @@ function selfTest() {
   );
   const lanes = (o) => v({ schedulers: [{ lane: "egress", state: "held" }, { lane: "general", state: "held" }, ...o] });
   eq("held and handover lanes are healthy", classify(lanes([{ lane: "x", state: "handover" }])), "");
+  eq("a lane switched off by its env file is healthy (D-DSW122)", classify(lanes([{ lane: "dispatch", state: "off" }])), "");
   eq("a stale lane is a problem, named by lane and state", classify(lanes([{ lane: "general", state: "stale" }])), "schedulers:general:stale");
   eq("a lane outranks drift", classify(v({ schedulers: [{ lane: "egress", state: "missing" }], schema: { state: "ahead", drift: true } })), "schedulers:egress:missing");
   eq("a deploy without the field has no lane verdict", classify(v({ schedulers: undefined })), "");

@@ -1470,6 +1470,13 @@ reversing it costs.
   by one plan would push every other plan's open migration above it. A migration takes the next number free on
   main and on the other plans' boards when it is pushed, and one that waits for its merge is renumbered by the
   coordinator.
+- **D-DSW122. The dispatch lane runs in production only once its peak is measured at a bounded input.**
+  Production has about 2 GB free at its worst hour (E35), and the lane holds about 350 MiB idle. A read of
+  the largest file the intake accepts would leave about 0.2 GB, and the host could then kill the api. So
+  the lane's document read is bounded (6 pages, 5 MB; above that the document stays with the dispatcher — many
+  rate confirmations carry 2–3 pages of terms, so 4 would send ordinary ones to a person), staging runs the lane,
+  and production turns it on (`DISPATCH_LANE=true`) only when DSW-B3 needs it, at that bounded read's measured
+  peak plus 25%: **1,023 – 1,184 MB measured (DSW-R0, 2026-12-11) → 1480m.** Whether the cap moves is U72.
 
 ---
 
@@ -1879,8 +1886,10 @@ Nothing in §9 is built on the expected answer to any of these.
 - 31 of the 39 loads uncovered at the time of the read carry a commodity.
 
 So **the commodity does not tell the trailer**, any more than the customer does (M33). What is left is McLeod's own order temperature, which is not mirrored and is read only through the API, never by SQL (D-DSW15), and the rate confirmation's equipment line (DSW-B3). | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27 (**the mirror's half answered: no**); DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
+| U66 | The share of rate confirmations with no text layer: scanned, or a picture of the page. It decides whether flow B needs the OCR engine in production, and with it production one size larger (Q-DSW37). | the DSW-B0 corpus, counted as each document arrives | Q-DSW37 (a) |
 | U70 | What the load-board mail holds: of the 1,401 messages counted in a week (the broker-mail plan's F6), how many state a load we could take and with which fields; the rest are counter-offers and lane notices. | the first week of DSW-S8 in Shadow | RES-29; how much freight mail can bring |
 | U71 | How often a broker moves a time when asked, and how far. M40 cannot say. | the dispatchers' recorded answers, from DSW-S5 on outside loads | RES-30; the reach of §17 |
+| U72 | The share of rate confirmations over 6 pages (D-DSW122's cap). | counted in the DSW-B0 corpus | whether the cap moves |
 | U73 | How often LOG-18 passes over a requirement word inside an absence phrase ("non-hazmat", "no tarps") that RES-9 read as a requirement of the same posting — the talk-out route the phrases leave open (MAIN's ruling on RULES Q1, 2026-12-11). Either finding removes the pair, so nothing is shown wrongly; the count says whether the phrases are safe to keep | Shadow: LOG-18's `passedOver` against RES-9's requirements, per posting, from DSW-S3c on outside postings | LOG-18's absence phrases |
 
 ---
@@ -2074,6 +2083,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | Q-DSW33 | Two things. (1) Now: staging one server size larger, so that the thin path and the drills can read a document there — about $25 a month more at Amazon's list price for the region, read 2026-12-09 (E50, D-DSW93). (2) Later: the monthly ceiling for what these flows spend — model calls, routing, load-board seats, and production one size larger, about $49 a month, only if the reader's measured peak does not fit. The platform's whole target is $250 a month (E29). | (1) **Ruled 2026-12-09: yes**, and done the same day (E50). (2) Set as each build's first week of Shadow puts its measured daily figures on the table (D-DSW78); until then each spender runs under its own cap. |
 | Q-DSW34 | Who is told when a dispatch worker breaks, in office hours and after them? Alarms go to one e-mail address today and nobody is on call. | A named person in office hours for everything; after hours only a write whose outcome is unknown, which waits for the morning unless the owner says otherwise. Needed before the first write (Build 3); until then alarms go where they go today. |
 | Q-DSW35 | May the second company in production be the canary for flow B before our own trucks? | The owner's; it depends on what that company is used for. |
+| Q-DSW37 | DSW-R0's measurement (2026-12-09, `orchestrator-log/2026-12-09-DSW-R0-reader-memory.md`): a document read, as the code runs it today, peaks at **3.4 – 3.6 GB** for a planted three-page rate confirmation and **3.9 – 4.1 GB** for the largest file the intake accepts, measured in the server image on two cores. Under a 2 GB or a 3 GB cap it is killed for lack of memory. Almost all of it is the OCR engine: the same reads without it peak at **0.55 – 0.59 GB** and **1.40 – 1.46 GB**. Production has about 2 GB free at its worst hour (E35), so the read does not fit there with OCR. E32's "about 1.2 GB" was the engine alone, measured on a laptop. The plan gives every profile "OCR and text-layer evidence" (§2.1), and CHK-9's witness for a born-digital rate confirmation is its own text layer. So, for flow B in production: | **Ruled 2026-12-11: (b), D-DSW116.** Built in DSW-R0: the `dispatch` lane's container is limited at 1.75 GB. (a) stays open only if Shadow shows scanned rate confirmations are common (U66). (a) Production one size larger (about $49 a month, Q-DSW33 (2)), and the lane limited at 4.5 GB. (b) A rate confirmation with a text layer is read without the OCR engine: its witness is that layer (CHK-9). The lane is limited at 1.75 GB, inside production's headroom. One without a text layer (a scan) is recorded as such and not read in Build 1. Shadow counts how many there are (U66), and that count decides (a). (c) OCR kept and the lane given 4.5 GB on today's server: refused, because one read could push the API and the card-control worker into swap. Staging (8 GB) can hold either; the thin path and the drills run there with OCR on meanwhile. |
 | Q-DSW36 | What share of free trucks must a flow be able to serve before it is shown to dispatchers? Today the records serve about one truck in five (M26), almost all of the gap being the trailer's type. | Set with Shadow's first week in hand. Until the trailer type is fixed (DSW-P0b), nothing of flow A is shown: a board where four trucks in five say nothing teaches dispatchers not to look. |
 | Q-DSW40 | How far may a posted time be moved before the load counts as "cannot" (D-DSW111)? | Answered at DSW-S5's gate, from Shadow's count of the smallest move each load needed (D-DSW119), M40 and U71. Until then nothing is shown and nothing waits for it. It is a choice, not a measurement. |
 
@@ -2470,7 +2480,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | Candidates given to JDG-2 | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
 | The length of the Shadow run before a draft is shown | D-DSW90 | about 3 divided by the error rate the owner accepts (Q-DSW19) |
 | The coverage below which a flow is not shown | D-DSW92 | the owner (Q-DSW36), with Shadow's first week in hand |
-| The dispatch lane's memory limit | D-DSW93 | **not set**; the reader's peak measured in a container (DSW-R0), inside about 2 GB of measured headroom (E35) |
+| The dispatch lane's memory limit | D-DSW93, D-DSW122 | staging 1750m; production off until DSW-B3, then 1480m — the bounded read's (6 pages, 5 MB) measured peak, 1,023 – 1,184 MB (DSW-R0, 2026-12-11), plus 25% |
 
 Also undefined until its step, and named so nobody builds on a guess: what one real load is across two sources
 (LOG-2), how a broker and a stop are matched and how close is close enough (LOG-7), what makes two reads

@@ -19,12 +19,22 @@ import { SCHEDULER_LANES, type SchedulerLane } from "../schedulerLanes.js";
  *  · `missing`   — no process has EVER held it: a lane added to schedulerLanes.ts with nothing deployed
  *                  to run it, or a SCHEDULER_LANES list that left it out everywhere.
  *  · `unknown`   — the read failed (database unreachable, or the table not there yet on staging).
+ *  · `off`       — this environment does not run the lane, by its own <env>.env (`switchedOffLanes`): production's
+ *                  `dispatch` lane until DSW-B3 (D-DSW122). Healthy — a lane switched off on purpose is not a gap.
  *
  * Every lane is listed, from SCHEDULER_LANES — derived, so a new lane is monitored the day it exists.
  * Public on `/api/version`: lane names and seconds only. The holder (service, replica, pid) is not
  * published; it is in the row for whoever reads the database after an alarm.
  */
-export type LaneState = "held" | "handover" | "stale" | "missing" | "unknown";
+export type LaneState = "held" | "handover" | "stale" | "missing" | "unknown" | "off";
+
+/**
+ * The lanes this environment switched off, derived from its env (DISPATCH_LANE, from <env>.env through compose.yml)
+ * — never restated as a list per environment. Pure.
+ */
+export function switchedOffLanes(env: Pick<Env, "DISPATCH_LANE">): SchedulerLane[] {
+  return env.DISPATCH_LANE ? [] : ["dispatch"];
+}
 
 export interface LaneHealth {
   lane: SchedulerLane;
@@ -37,7 +47,7 @@ export interface LaneHealth {
 export const HANDOVER_GRACE_S = 120;
 
 export function laneHealthy(state: LaneState): boolean {
-  return state === "held" || state === "handover";
+  return state === "held" || state === "handover" || state === "off";
 }
 
 interface LeaseRow {
@@ -47,8 +57,9 @@ interface LeaseRow {
 }
 
 /** Pure: rows (or a failed read) → one entry per known lane. Exported for its test. */
-export function toLaneHealth(rows: readonly LeaseRow[] | null, nowMs: number): LaneHealth[] {
+export function toLaneHealth(rows: readonly LeaseRow[] | null, nowMs: number, off: readonly SchedulerLane[] = []): LaneHealth[] {
   return SCHEDULER_LANES.map((lane) => {
+    if (off.includes(lane)) return { lane, state: "off" as const, secondsSinceRenewal: null };
     if (rows === null) return { lane, state: "unknown" as const, secondsSinceRenewal: null };
     const row = rows.find((r) => r.lane === lane);
     if (!row) return { lane, state: "missing" as const, secondsSinceRenewal: null };
@@ -81,7 +92,7 @@ export async function getSchedulerHealth(env: Env, now = Date.now()): Promise<La
   } catch {
     rows = null; // Supabase unconfigured (local/test) — unknown, never thrown
   }
-  const value = toLaneHealth(rows, now);
+  const value = toLaneHealth(rows, now, switchedOffLanes(env));
   cache = { at: now, value };
   return value;
 }

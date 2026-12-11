@@ -102,6 +102,9 @@ services:
       # worker since AWS11. Measured before the move (24 h, 2026-11-28): the api's event loop p99 was 814 ms
       # a minute, which every request waited behind. The lanes are worker-egress's and worker's below.
       RUN_SCHEDULERS_IN_PROCESS: "false"
+      # The same <env>.env line deploy.sh reads to start worker-dispatch: /api/version reports the `dispatch` lane
+      # `off` where it is switched off, instead of `missing` (schedulerHealth.ts, D-DSW122).
+      DISPATCH_LANE: ${DISPATCH_LANE:?DISPATCH_LANE must be set in <env>.env}
     # PH-06b: a ceiling per container, so one process that grows is OOM-killed and restarted alone
     # instead of the kernel choosing among every container on the host. Sizes in <env>.env say why.
     mem_limit: ${API_MEM:?API_MEM must be set in <env>.env}
@@ -204,6 +207,45 @@ services:
     mem_limit: ${EGRESS_MEM:?EGRESS_MEM must be set in <env>.env} # PH-06b, as for api
     deploy:
       replicas: ${EGRESS_WORKER_REPLICAS:?EGRESS_WORKER_REPLICAS is set by deploy.sh from EGRESS_LANES}
+
+  # The `dispatch` lane (DISPATCH-WORKERS-PLAN D-DSW73, DSW-R0): the dispatch workers' claim loop
+  # (queue/dispatchLane.ts), alone. Its OWN container and memory limit so that a document read cannot crash
+  # the worker that holds every other scheduler. DISPATCH_MEM is set from DSW-R0's measurement of a
+  # bounded text-layer read (D-DSW116: no OCR in production in Build 1, so no OCR model volume here;
+  # D-DSW122: the bound and the peak plus 25 %). deploy.sh runs one copy where <env>.env says
+  # DISPATCH_LANE=true (staging), none where false (production until DSW-B3).
+  # ⚠ A lane no process holds reads `missing` on /api/version, so this service and schedulerLanes.ts ship together.
+  worker-dispatch:
+    <<: *app
+    # The compiled worker entry, with the image CMD flags (PH-12), as for worker.
+    command: ["node", "--conditions=silvicom-server", "--enable-source-maps", "apps/api/dist-server/worker.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.kill(1, 0)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    volumes:
+      - type: bind
+        source: /run/silvicom/api.env
+        target: /run/settings.env
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      DOTENV_CONFIG_PATH: /run/settings.env
+      DOTENV_CONFIG_QUIET: "true"
+      DRAIN_SECONDS: ${DRAIN_SECONDS}
+      SERVICE_NAME: worker-dispatch
+      DEPLOY_ENVIRONMENT: ${ENV_NAME}
+      DEPLOY_REGION: us-west-2
+      WORKER_ROLE: scheduler
+      SCHEDULER_LANES: dispatch
+      # As for worker: the SOAP poller is `egress`, which this process never competes for.
+      EFS_SOAP_ENABLED: "false"
+    mem_limit: ${DISPATCH_MEM:?DISPATCH_MEM must be set in <env>.env} # PH-06b, as for api
+    deploy:
+      replicas: ${DISPATCH_WORKER_REPLICAS:?DISPATCH_WORKER_REPLICAS is set by deploy.sh from DISPATCH_LANE}
 
   web:
     <<: *app

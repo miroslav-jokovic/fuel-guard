@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SCHEDULERS, schedulersInLane } from "./schedulers.js";
 import { SCHEDULER_LANES, parseSchedulerLanes } from "./schedulerLanes.js";
-import { toLaneHealth, HANDOVER_GRACE_S } from "./lib/schedulerHealth.js";
+import { toLaneHealth, HANDOVER_GRACE_S, laneHealthy, switchedOffLanes } from "./lib/schedulerHealth.js";
 
 /**
  * The scheduler registry and its lanes (D-RLY2). The property that matters is a PARTITION: every
@@ -38,6 +38,13 @@ describe("the scheduler lanes partition every scheduler", () => {
     expect(schedulersInLane("egress").map((s) => s.name).sort()).toEqual(
       ["efs-card-sync", "efs-soap-cert-expiry", "efs-soap-poller", "job-drain:egress"].sort(),
     );
+  });
+});
+
+describe("the dispatch lane (DSW-R0, D-DSW73)", () => {
+  it("holds the dispatch workers' claim loop and nothing else", () => {
+    // Its container is limited for a document read (D-DSW116); anything else there would share that limit.
+    expect(schedulersInLane("dispatch").map((s) => s.name)).toEqual(["dispatch-claim"]);
   });
 });
 
@@ -76,6 +83,7 @@ describe("a lane's health, from its lease row (D-RLY3)", () => {
       { lane: "egress", state: "held", secondsSinceRenewal: 10 },
       { lane: "general", state: "handover", secondsSinceRenewal: 80 },
       { lane: "mail", state: "held", secondsSinceRenewal: 5 },
+      { lane: "dispatch", state: "missing", secondsSinceRenewal: null },
     ]);
     const later = toLaneHealth([{ lane: "general", renewed_at: iso(-200), expires_at: iso(-HANDOVER_GRACE_S - 1) }], NOW);
     expect(later.find((l) => l.lane === "general")!.state).toBe("stale");
@@ -83,7 +91,38 @@ describe("a lane's health, from its lease row (D-RLY3)", () => {
 
   it("names a lane no process has ever held as missing, and a failed read as unknown", () => {
     // Every lane in SCHEDULER_LANES, `mail` (BROKER-MAIL-READER-PLAN P3) included: a lane nobody runs is reported, not ignored.
-    expect(toLaneHealth([], NOW).map((l) => [l.lane, l.state])).toEqual([["egress", "missing"], ["general", "missing"], ["mail", "missing"]]);
-    expect(toLaneHealth(null, NOW).map((l) => l.state)).toEqual(["unknown", "unknown", "unknown"]);
+    // `dispatch` (DSW-R0) too: the lane ships with its container, so a deploy without it is an alarm.
+    expect(toLaneHealth([], NOW).map((l) => [l.lane, l.state])).toEqual([
+      ["egress", "missing"],
+      ["general", "missing"],
+      ["mail", "missing"],
+      ["dispatch", "missing"],
+    ]);
+    expect(toLaneHealth(null, NOW).map((l) => l.state)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
+  });
+});
+
+describe("a lane switched off by the environment's own env file (D-DSW122)", () => {
+  const NOW = Date.parse("2026-12-11T12:00:00Z");
+
+  it("derives the off lanes from DISPATCH_LANE alone", () => {
+    expect(switchedOffLanes({ DISPATCH_LANE: false })).toEqual(["dispatch"]);
+    expect(switchedOffLanes({ DISPATCH_LANE: true })).toEqual([]);
+  });
+
+  it("reads an off lane as `off`, healthy, never `missing` — and every other lane as before", () => {
+    const health = toLaneHealth([], NOW, switchedOffLanes({ DISPATCH_LANE: false }));
+    expect(health.find((l) => l.lane === "dispatch")).toEqual({ lane: "dispatch", state: "off", secondsSinceRenewal: null });
+    expect(laneHealthy("off")).toBe(true);
+    expect(health.filter((l) => l.lane !== "dispatch").map((l) => l.state)).toEqual(["missing", "missing", "missing"]);
+  });
+
+  it("an off lane stays `off` even if an old lease row has expired, so it raises no stale alarm", () => {
+    const old = [{ lane: "dispatch", renewed_at: "2026-12-01T00:00:00Z", expires_at: "2026-12-01T00:01:00Z" }];
+    expect(toLaneHealth(old, NOW, ["dispatch"]).find((l) => l.lane === "dispatch")!.state).toBe("off");
+  });
+
+  it("with the lane on, nobody holding it is `missing` again", () => {
+    expect(toLaneHealth([], NOW, switchedOffLanes({ DISPATCH_LANE: true })).find((l) => l.lane === "dispatch")!.state).toBe("missing");
   });
 });

@@ -15,6 +15,7 @@ measurements; where they disagree with it, this section wins.
 |---|---|---|
 | `api` ×2 | **none** (`RUN_SCHEDULERS_IN_PROCESS: "false"`) | Serves people only. Its event loop p99 was 814 ms a minute while it held `egress` + `mail` (24 h, 2026-11-28) |
 | `worker-egress` ×1 | `EGRESS_LANES` from `<env>.env`: production `egress,mail`, staging `mail` | Everything that dials EFS, plus broker mail's texts. Apart from `general` so card control never waits behind a Samsara rollup; one process owns the per-process EFS login breaker |
+| `worker-dispatch` ×1 where `DISPATCH_LANE=true` (staging); production ×0 until DSW-B3 (D-DSW122) | `dispatch` | The dispatch workers' claim loop alone (DISPATCH-WORKERS-PLAN D-DSW73, DSW-R0; `queue/dispatchLane.ts`). Its own container so a document read cannot crash the worker holding every other scheduler. `DISPATCH_MEM`: staging 1750m; production 1480m when it turns on, the bounded read's measured peak plus 25 %. One job at a time; its kinds (`dispatchJobKinds.ts`) are claimed by no other process. Where the lane is off, `/api/version` reports it `off`, not `missing` |
 | `worker` ×1 (production) / ×0 (staging) | `general` | Samsara, scoring, digests, rollups, FleetPal, Med-Stop |
 | `web`, `console` | none | Front doors |
 

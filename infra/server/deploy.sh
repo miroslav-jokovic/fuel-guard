@@ -69,6 +69,11 @@ case "$run_schedulers" in true) worker_replicas=1 ;; false) worker_replicas=0 ;;
 # worker-egress (D-PH6) runs where <env>.env names lanes for it, and nowhere else.
 egress_lanes=$(sed -n 's/^EGRESS_LANES=//p' "$STACK/$ENV_NAME.env")
 if [ -n "$egress_lanes" ]; then egress_replicas=1; else egress_replicas=0; fi
+# worker-dispatch (DSW-R0, D-DSW73) runs where <env>.env says DISPATCH_LANE=true. One copy at most: the
+# lane's lease allows one holder fleet-wide, and a second copy would hold another 350 MiB idle as a standby.
+dispatch_lane=$(sed -n 's/^DISPATCH_LANE=//p' "$STACK/$ENV_NAME.env")
+case "$dispatch_lane" in true) dispatch_replicas=1 ;; false) dispatch_replicas=0 ;;
+  *) echo "DISPATCH_LANE in $ENV_NAME.env must be true or false, is '$dispatch_lane'" >&2; exit 2 ;; esac
 
 cat > "$STACK/release.env" <<EOF
 ENV_NAME=$ENV_NAME
@@ -76,6 +81,7 @@ APP_IMAGE=$APP_IMAGE
 CONSOLE_IMAGE=$CONSOLE_IMAGE
 WORKER_REPLICAS=$worker_replicas
 EGRESS_WORKER_REPLICAS=$egress_replicas
+DISPATCH_WORKER_REPLICAS=$dispatch_replicas
 CADDYFILE_HASH=$(sha256sum "$STACK/Caddyfile" | cut -c1-16)
 EOF
 install -m 0644 "$STACK/silvicom-boot.service" /etc/systemd/system/silvicom-boot.service
