@@ -20,11 +20,11 @@
 //   orders with `codesKnown: false`, and the tool says so.
 // • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts, RepairsShopsFact } from "@silvicom/shared";
+import type { BreakdownDetail, DispatchBoardHos, RepairsChosenShopFact, RepairsCodeFact, RepairsFacts, RepairsShopsFact } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { readComponentCodes, readComponentSearch, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
 import { readLoadForRoute, readTrailersOnLoads, readTruckLoadPlans } from "../../../modules/loads/index.js";
-import { readBreakdown, type ShopSearchInput, type ShopSearchResult } from "../../../modules/roadrepair/index.js";
+import { readBreakdown, readRepairShopPlace, type ShopSearchInput, type ShopSearchResult } from "../../../modules/roadrepair/index.js";
 import { readFleetIdentities } from "../../../modules/roster/index.js";
 import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
 import { findRepairShops } from "../../repairShopSearch.js";
@@ -48,6 +48,8 @@ export interface RepairsGatherDeps {
   searchComponents(orgId: string, text: string): Promise<Array<{ id: string; code: string; description: string }> | null>;
   /** RW-R4: repair search's ranked shops (RS6, `orchestration/repairShopSearch.ts`), asked per `shopsGather.ts`. */
   searchShops(orgId: string, input: ShopSearchInput): Promise<ShopSearchResult>;
+  /** RW-R4 (D-RW78): the chosen shop as the driver is told it (`readRepairShopPlace`); null = not this org's shop. */
+  readShopPlace(orgId: string, shopId: string): Promise<{ shopId: string; name: string; where: string; phoneE164: string | null } | null>;
 }
 
 /** How many of the case's own phrases are searched, and how many components are offered in all (FleetPal pages 25). */
@@ -146,6 +148,14 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
     orUnknown("shop record", () => d.readShop(orgId, unit, truck?.odometerMiles ?? null, now)),
     orUnknown("repair history", () => d.readRepairs(orgId, unit, now)),
   ]);
+  // RW-R4 (D-RW78): on a chosen shop the turn tells the driver where to go — the chosen shop is read, and neither the
+  // component search nor the shop search runs again (their answer was acted on; a second search costs and says nothing).
+  if (c.status === "shop_chosen") {
+    const chosenShop: RepairsChosenShopFact = c.chosenShopId
+      ? await orUnknown("chosen shop", async () => (await d.readShopPlace(orgId, c.chosenShopId!)) ?? { unknownWhy: "the chosen shop is not on this company's list" })
+      : { unknownWhy: "no shop is chosen on this case" };
+    return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs, chosenShop };
+  }
   const components = await orUnknown("FleetPal component search", () => readComponents(d, orgId, c));
   // After the reads above: the search needs this turn's position and load (`shopsGather.ts`).
   const asked = shopSearchInputOf(c, unit, position, load, now);
@@ -193,6 +203,7 @@ export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGa
     // RW-R3b: lane F's live search with the org's own key, one attempt on a short deadline (never stored, D-FP8).
     searchComponents: (orgId, text) => readComponentSearch(admin, env, orgId, text),
     searchShops: (orgId, input) => findRepairShops(admin, env, orgId, input),
+    readShopPlace: (orgId, shopId) => readRepairShopPlace(admin, orgId, shopId),
     readRepairs: async (orgId, unit, now) => {
       const ids = unit.kind === "truck" ? { vehicleIds: [unit.id], trailerIds: [] } : { vehicleIds: [], trailerIds: [unit.id] };
       const wo = await readWorkOrdersOnUnits(admin, orgId, ids, new Date(now.getTime() - HISTORY_MS).toISOString(), now.toISOString());

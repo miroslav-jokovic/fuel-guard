@@ -50,13 +50,19 @@ describe("the repairs playbook's outcome on the turn's decide (RW-R3)", () => {
 describe("the repairs gate and its end (RW-R3)", () => {
   it("acts on an open case; holds once somebody moved it on", () => {
     expect(repairsPlaybook.gate(run())).toEqual({ act: true });
-    for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+    for (const status of ["driver_sent", "in_repair", "closed"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+  });
+
+  it("RW-R4 (D-RW78): a chosen shop waits for a person's approval of its order, then acts to tell the driver", () => {
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }))).toEqual({ hold: "order_not_approved" });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }))).toEqual({ act: true });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }, null))).toEqual({ hold: "unit_not_on_desk" });
   });
 
   it("holds an open case whose unit the desk cannot name — a decision that could not reach a person is not taken", () => {
     expect(repairsPlaybook.gate(run({}, null))).toEqual({ hold: "unit_not_on_desk" });
     // A moved-on case is the person's either way: that hold wins.
-    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }, null))).toEqual({ hold: "person_on_it" });
+    expect(repairsPlaybook.gate(run({ status: "in_repair" }, null))).toEqual({ hold: "person_on_it" });
   });
 
   it("ends GREEN when closed after a repair or a tow, GRAY when closed otherwise or gone, and runs while open", () => {
@@ -68,7 +74,7 @@ describe("the repairs gate and its end (RW-R3)", () => {
   });
 
   it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), and chooses a shop and drafts the 360 order on shop_now (RW-R4) — nothing more", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
     expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
@@ -99,8 +105,8 @@ describe("the road worker's card (RW-R3)", () => {
     expect(keys[0]).toBe("the_case");
     expect(keys.slice(1)).toEqual(REPAIRS_READ_TOOLS.map((t) => t.def.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
-    expect(repairsWorkerCard.legitReasons).toEqual(REPAIRS_LEGIT_OUTCOMES);
+    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
+    expect(repairsWorkerCard.legitReasons).toEqual([...REPAIRS_LEGIT_OUTCOMES, "driver_sent"]);
     expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 4);
   });
 

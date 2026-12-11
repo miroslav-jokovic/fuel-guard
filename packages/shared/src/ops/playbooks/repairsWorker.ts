@@ -2,9 +2,10 @@ import { z } from "zod";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
 import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
 import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { sendBreakdownDriverAction } from "../../roadRepair/sendDriverAction.js";
 import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
-import { REPAIRS_HAND_OFF_ACTION, REPAIRS_LEGIT_OUTCOMES, repairsPlaybook, type RepairsHold, type RepairsRunFacts } from "./repairs.js";
+import { REPAIRS_HAND_OFF_ACTION, REPAIRS_LEGIT_REASONS, repairsPlaybook, type RepairsHold, type RepairsRunFacts } from "./repairs.js";
 import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
 
 /**
@@ -36,6 +37,8 @@ function caseFacts(f: RepairsRunFacts): OpsReadToolResult {
     facts: [
       fact("unit", `${c.unitKind ?? "unit"} ${unitNumber ?? "(number not known)"}${hauled}`, unitNumber),
       fact("status", c.status ?? "unknown", c.status),
+      // RW-R4 (D-RW78): whether a person approved the work order at the chosen shop — what the send run acts on.
+      ...(c.status === "shop_chosen" ? [fact("work_order_approved", c.approvedOrderId ? "yes — a person approved the work order at the chosen shop; the driver may now be told where to go" : "not yet", c.approvedOrderId !== null && c.approvedOrderId !== undefined)] : []),
       fact("opened", `${c.openedAt ?? "?"} from ${c.openedFrom ?? "?"}`, c.openedFrom),
       ...c.signals.map((s, i) => fact(`signal${i}`, `${s.at} from ${s.origin} — ${s.words}`, s.origin)),
       fact("problem_chips", c.chips.length ? c.chips.join(", ") : "none chosen", c.chips.length),
@@ -69,7 +72,7 @@ export const repairsWorkerCard: OpsWorkerCard<RepairsRunFacts, RepairsHold> = {
   ...repairsPlaybook,
   goal: "Every breakdown case gets its right next step — it can wait for the shop, it needs a shop now, it needs a tow, or it is not a repair — decided on facts read this turn, with what is not known said, never guessed.",
   prompt: REPAIRS_WORKER_PROMPT,
-  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key] },
+  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key, sendBreakdownDriverAction.key] },
   // A repair call weighs codes, history, load and hours together; it is the plan's one judgement AI makes (D-RW3 (3)).
   effort: "high",
   // Every read tool once, one message, and either one `can_wait` proposal (RW-R3b) or `shop_now`'s choice, draft and
@@ -77,7 +80,8 @@ export const repairsWorkerCard: OpsWorkerCard<RepairsRunFacts, RepairsHold> = {
   maxToolCalls: REPAIRS_WORKER_READ_TOOLS.length + 4,
   // Only a `waiting` is clamped here; a repair decision normally ends the run (legit or escalate).
   recheckMin: { min: 15, max: 120 },
-  legitReasons: REPAIRS_LEGIT_OUTCOMES,
-  slots: [{ name: "truck", fromFact: "the_case.unit" }],
+  legitReasons: REPAIRS_LEGIT_REASONS,
+  // RW-R4 (D-RW78): `{shop}` carries the approved shop's name and address into the driver's message.
+  slots: [{ name: "truck", fromFact: "the_case.unit" }, { name: "shop", fromFact: "chosen_shop.where" }],
   channels: ["app", "sms"],
 };
