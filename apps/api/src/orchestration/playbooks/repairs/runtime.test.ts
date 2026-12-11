@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { notifyDriverAction, openCaseAction, OPS_WORKER_ESCALATED, REPAIRS_HAND_OFF_STEP, repairsPlaybook, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type RepairsFacts } from "@silvicom/shared";
+import { describe, expect, it, vi } from "vitest";
+import { closeBreakdownOnCompletionAction, notifyDriverAction, openCaseAction, OPS_WORKER_ESCALATED, REPAIRS_HAND_OFF_STEP, repairsPlaybook, repairsWorkerCard, type BreakdownDetail, type BreakdownSummary, type RepairsFacts } from "@silvicom/shared";
 import { createOpsMemoryStore } from "../../../testing/opsMemoryStore.js";
 import { opsTick, type AnyPlaybookRuntime, type OpsRunnerDeps, type OpsRunRow } from "../../../modules/ops/index.js";
 import { confirmRepairsLegit, liveRepairCases, REPAIRS_MESSAGE_TEMPLATE, repairsCaseFactsOf, repairsHandOff, repairsHandOffTool, repairsMessageId, repairsNotifyTool, repairsPilotVehicleId, repairsRuntime, repairsWorker, startRepairsRuns, type ReadRepairsUnit } from "./runtime.js";
@@ -28,28 +28,33 @@ const detail = (over: Partial<BreakdownSummary> = {}): BreakdownDetail => ({
   events: [{ id: "e1", kind: "opened", fromStatus: null, toStatus: "open", payload: { opened_from: "stop_lamp", signal: { at: "2026-12-08T13:58:00.000Z", facts: {} } }, actorId: null, policy: "policy:repairs", at: "2026-12-08T14:00:00.000Z" }],
 });
 
-function harness(mode: "watch" | "act" | "off", readUnit: ReadRepairsUnit = unitOnSamsara) {
+function harness(mode: "watch" | "act" | "off", readUnit: ReadRepairsUnit = unitOnSamsara, completed: Map<string, string> = new Map(), worker?: Parameters<typeof repairsRuntime>[2]) {
   let now = T0;
   let current: BreakdownDetail | null = detail();
   const store = createOpsMemoryStore(() => now, ORG);
   store.switches.playbookMode = mode;
   // `followups.open_case`'s executor, recorded: what the desk is asked to open.
   const opened: Record<string, unknown>[] = [];
+  const closed: Record<string, unknown>[] = [];
   const deps: OpsRunnerDeps = {
     store,
-    playbooks: new Map<string, AnyPlaybookRuntime>([["repairs", repairsRuntime(async (_o, id) => (current?.id === id ? current : null), readUnit) as AnyPlaybookRuntime]]),
-    executors: { [openCaseAction.key]: { execute: async (call: { request: Record<string, unknown> }) => (opened.push(call.request), { kind: "done", externalRef: "fu-1" }) } } as unknown as OpsRunnerDeps["executors"],
+    playbooks: new Map<string, AnyPlaybookRuntime>([["repairs", repairsRuntime(async (_o, id) => (current?.id === id ? current : null), readUnit, worker, async () => completed) as AnyPlaybookRuntime]]),
+    executors: {
+      [openCaseAction.key]: { execute: async (call: { request: Record<string, unknown> }) => (opened.push(call.request), { kind: "done", externalRef: "fu-1" }) },
+      // RW-R5 slice 1: the close on a completed order, recorded.
+      [closeBreakdownOnCompletionAction.key]: { execute: async (call: { request: Record<string, unknown> }) => (closed.push(call.request), { kind: "succeeded", result: {} }) },
+    } as unknown as OpsRunnerDeps["executors"],
     audit: async () => true,
     dayStart: async () => "2026-12-08T06:00:00.000Z",
     worker: "runner-a",
     now: () => now,
   };
   async function tick(minutes = 31) {
-    await startRepairsRuns(store, ORG, current ? [current] : []);
+    await startRepairsRuns(store, ORG, current ? [current] : [], completed);
     await opsTick(deps, false);
     now = new Date(now.getTime() + minutes * 60_000);
   }
-  return { store, tick, opened, set: (c: BreakdownDetail | null) => (current = c) };
+  return { store, tick, opened, closed, set: (c: BreakdownDetail | null) => (current = c) };
 }
 
 describe("repairs — the case as the run reads it (RW-R3)", () => {
@@ -214,5 +219,33 @@ describe("the road worker's runtime (RW-R3)", () => {
     expect(repairsHandOffTool.plan({}, f, run)).toEqual(repairsHandOff(f, run));
     expect(repairsHandOffTool.input.safeParse({ subjectKey: "another truck" }).success).toBe(false);
     expect(openCaseAction.input.safeParse(repairsHandOff(f, run).request).success).toBe(true);
+  });
+});
+
+describe("RW-R5 slice 1 — a completed order closes the case it was drafted for", () => {
+  const ORDER = "wo-done";
+  it("a case at a shop whose order completed gets a run (the order in its source), and the code rule closes it", async () => {
+    const atShop = { ...detail({ status: "driver_sent", chosenShopId: "shop-1" }), version: 4 };
+    expect(liveRepairCases([atShop], new Map([[atShop.id, ORDER]]))[0]!.sourceId).toBe(`${CASE}@2026-12-08T14:00:00.000Z~wo:${ORDER}`);
+    expect(liveRepairCases([atShop])).toEqual([]);
+    const h = harness("act", unitOnSamsara, new Map([[CASE, ORDER]]));
+    h.set(atShop);
+    await h.tick();
+    expect(h.closed).toEqual([{ breakdownId: CASE, version: 4, runId: h.store.runs[0]!.id, repairWorkOrderId: ORDER }]);
+    expect(h.opened).toEqual([]);
+  });
+
+  it("⚠ with a worker attached, skipTurn keeps the model out: the close needs no judgement", async () => {
+    const turn = vi.fn(async () => { throw new Error("no turn may run"); });
+    const w = repairsWorker(turn as never);
+    expect(w.skipTurn!({ case: { ...repairsCaseFactsOf(detail({ status: "in_repair" })), completedOrderId: ORDER }, desk: null, research: null }, {} as OpsRunRow)).toBe(true);
+    expect(w.skipTurn!({ case: repairsCaseFactsOf(detail()), desk: null, research: null }, {} as OpsRunRow)).toBe(false);
+    const h = harness("act", unitOnSamsara, new Map([[CASE, ORDER]]), w);
+    h.set({ ...detail({ status: "in_repair", chosenShopId: "shop-1" }), version: 5 });
+    await h.tick();
+    expect(turn).not.toHaveBeenCalled();
+    // No turn was entered at all: a turn without a model client would have recorded its `fallback` step.
+    expect(h.store.steps.filter((x) => x.kind === "fallback" || x.kind === "turn")).toEqual([]);
+    expect(h.closed).toHaveLength(1);
   });
 });
