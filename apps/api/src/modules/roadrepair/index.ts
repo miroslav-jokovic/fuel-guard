@@ -29,7 +29,7 @@ export {
   type BreakdownPolicyInput,
 } from "./breakdowns.js";
 // RW-R3b's read half (D-RW55, D-RW60): proposed FleetPal issues and a person's approval, over 0753's door.
-export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
+export { approveBreakdownIssue, proposeBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
 // R#6 reader (b): what lane F's `fleetpal.create_issue` reads and records, over 0753 (MAIN's adapter maps the port).
 export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdownIssue, type BreakdownIssueForWrite } from "./breakdownIssueWrite.js";
 // RW-R4 (D-RW78, BLACK Q8 a): lane W's approve route records a 360 order's approval on its breakdown (0772).

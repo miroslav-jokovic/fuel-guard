@@ -10,3 +10,4 @@ export * from "./rank.js";
 export * from "./chipSignals.js";
 export * from "./shopClaims.js";
 export * from "./shopAdopt.js";
+export * from "./proposeIssueAction.js";
