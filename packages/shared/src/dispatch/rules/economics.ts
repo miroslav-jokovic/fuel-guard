@@ -13,7 +13,7 @@
  * until it has enough, and the merge is recorded on every load it touches. A list sorted on two measures has no
  * meaning, so the bare figure is used only when our WHOLE basis is too thin, and then for every load in the
  * search (`measure: "bare_rate_per_mile"`). The longest band has no longer neighbour; when it is thin alone it
- * borrows from the next shorter one — the only neighbour it has (raised with MAIN, RULES status file).
+ * borrows from the next shorter one — the only neighbour it has (D-DSW118 as ruled 2026-12-11).
  *
  * ── THE LURE GUARD (D-DSW69, D-DSW48) ─────────────────────────────────────────────────────────────
  * A rate far above its band is a warning to verify the broker, never a reason to rank the load higher. A ratio
@@ -62,6 +62,19 @@ export interface EconomicsPolicy {
   /** §17 "How far above the band is unusually high": not set until Shadow's first month; null = not set. */
   lureCapRatio: number | null;
 }
+
+/**
+ * The policy Shadow starts with (MAIN's ruling on RULES Q2, board 2026-12-11):
+ * - `minLoadsPerBand` 13: M17 found that below about 13 loads a week most of the week-to-week movement in our rate
+ *   per mile is noise (§17 "Loads a rung needs"). DSW-M0 confirms it per rung (RSCH measures it).
+ * - `lureCapRatio` null: the cap is set from a measured spread (§17). Outside postings, the only lures, arrive in
+ *   Build 3, so nothing is lost by recording `cap_not_set` until then.
+ */
+export const SHADOW_ECONOMICS_POLICY: EconomicsPolicy = {
+  bandEdges: M41_BAND_EDGES,
+  minLoadsPerBand: 13,
+  lureCapRatio: null,
+};
 
 /** A band as compared against: the bands merged into it, and the middle of its loads' rate per mile. */
 export interface ComparisonBand {

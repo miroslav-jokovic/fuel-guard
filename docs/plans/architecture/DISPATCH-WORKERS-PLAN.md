@@ -1451,7 +1451,8 @@ reversing it costs.
   D-DSW69 said such a load is ordered by its bare rate per mile. That puts two different measures in one list —
   a ratio to a band for some loads, dollars a mile for others — and a list sorted on two measures has no
   meaning. So a band with fewer loads than the rung's minimum (§17, "Loads a rung needs") is merged with the
-  next longer band, then the next, until it has enough; the merge is recorded on the load. Only when our whole
+  next longer band, then the next, until it has enough; the longest band, having no longer neighbour, borrows
+  from the next shorter (RULES, 2026-12-11); the merge is recorded on the load. Only when our whole
   history of that basis is too thin does the search fall back to the bare figure, and then for every load in it.
 - **D-DSW119. The reach of a moved time is chosen from data, not before it (Q-DSW40 stays open, and blocks
   nothing).** LOG-19 already names the smallest move that passes. In Shadow it computes that move up to 24 hours

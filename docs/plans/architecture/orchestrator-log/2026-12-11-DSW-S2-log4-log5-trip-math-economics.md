@@ -1,4 +1,4 @@
-# DSW-S2 — LOG-4 `trip_math` and LOG-5 `economics`: a trip's miles, and each load's rate per mile against our own loads of the same length
+# DSW-S2 — LOG-4 `trip_math`, LOG-5 `economics`, and LOG-18's conditions: a trip's miles, each load's rate per mile against our own loads of the same length, and what a "non-hazmat" can never hide
 
 Dispatch workers, Build 1, 2026-12-11, lane RULES (board orders-v 1, steps 2 and 3). Plan: `../DISPATCH-WORKERS-PLAN.md`
 §5.3 LOG-4, LOG-5, D-DB4, D-DSW69, D-DSW118, D-DSW48, M41, §17. No migration. Nothing a person sees changes. Stage 1 only:
@@ -37,13 +37,35 @@ no fuel, tolls or pay.
 - Unknown loaded or empty miles make that one load unknown, with the reason. The search still answers.
 - It does **not** put our own loads first (D-DSW66) and does not use fit. Those are the order rule's (D-DSW89).
 
-## Not chosen here
+## Values Shadow starts with (MAIN's ruling on RULES Q2/Q3, board 2026-12-11)
 
-- `minLoadsPerBand`: §17 says it comes from M17 and is confirmed per rung in DSW-M0.
-- `lureCapRatio`: §17 sets it from Shadow's first month.
-- Both are inputs, and the values Shadow starts with are a question to MAIN.
+- `SHADOW_ECONOMICS_POLICY`: M41's bands, `minLoadsPerBand` 13 (M17, §17; DSW-M0 confirms per rung), `lureCapRatio`
+  null. Each load records `cap_not_set` until the cap is set from a measured spread; outside postings arrive in
+  Build 3.
+- D-DSW118 now says what the longest band does: it borrows from the next shorter (the one plan sentence MAIN handed
+  this lane).
+
+## LOG-18, version 2 (MAIN's ruling on RULES Q1, board 2026-12-11)
+
+PR 3324 merged LOG-18 with absence phrases. The ruling keeps them on four conditions, now in the code and its
+module comment:
+1. A phrase names the bare-word terms it negates (`negates`) and suppresses only an occurrence inside its own match.
+2. Strong signs never pass over, whatever the text says (`strong`):
+   - a UN/NA number, a placard, "HM", the H/N/X endorsements;
+   - a tank(er) endorsement, and "TWIC required" (new term);
+   - a hazard class (new term, 49 CFR 173.2's nine classes with a division). "Class 8 truck/tractor/vehicle" is a
+     vehicle weight class, so it is not a hazard class. That exclusion is raised with MAIN.
+3. Every passed-over occurrence stays in the answer and so in the flow record. The Shadow count of those against
+   RES-9 needs a U number, asked of MAIN.
+4. The module comment cites the ruling and names the residual risk: a hazmat posting that says only "non-hazmat"
+   and has no strong sign rests on RES-9 and, at booking, CHK-4.
+
+The unit's version goes from 1 to 2. Nothing has run it yet.
 
 ## Checked
+
+LOG-18: 72 tests now. Each strong sign is tested inside a "non-hazmat" posting; a phrase cannot negate a strong
+term (the list's own test); hazard classes and the vehicle-class look-alikes.
 
 `tripMath.test.ts` (13 tests: the board's figures leg by leg, empty/loaded split, zero empty miles, each unknown;
 routed legs taken as given, a failed leg named, leg-count mismatch, a negative leg; the trip's shape).
@@ -57,4 +79,5 @@ routed legs taken as given, a failed leg named, leg-count mismatch, a negative l
 - no rate, unknown miles, days ordering nothing, and the policy checks.
 
 Two mutants were killed: band edge `<` → `<=` (4 tests fail) and lure `>` → `>=` (1 test fails).
-`pnpm --filter @silvicom/shared typecheck`.
+`pnpm --filter @silvicom/shared typecheck`, the api typecheck, `lint:boundaries`, `lint:filesize`,
+`lint:comment-claims`, `lint:shared-contracts`, `lint:tests`, `lint:secrets`.

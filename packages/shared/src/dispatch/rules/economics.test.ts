@@ -191,3 +191,10 @@ describe("LOG-5 policy is checked", () => {
     expect(() => economics({ candidates: [], basis: [], policy: policy(over) })).toThrow();
   });
 });
+
+describe("LOG-5 the policy Shadow starts with (MAIN's ruling, 2026-12-11)", () => {
+  it("is M41's bands, 13 loads a band (M17), and no lure cap yet", async () => {
+    const { SHADOW_ECONOMICS_POLICY } = await import("./economics.js");
+    expect(SHADOW_ECONOMICS_POLICY).toEqual({ bandEdges: M41_BAND_EDGES, minLoadsPerBand: 13, lureCapRatio: null });
+  });
+});
