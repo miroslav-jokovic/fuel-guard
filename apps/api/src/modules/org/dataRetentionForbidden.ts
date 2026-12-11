@@ -215,7 +215,7 @@ export const RETENTION_FORBIDDEN = [
   /** OPS D-ORC11 (0691): every owner decision to let a playbook act — who, from, to, and the evidence shown. */
   "ops_promotions",
   /**
-   * DISPATCH-WORKERS-PLAN D-DSW56 (a), D-DSW75 (0773): every dispatch flow unit's run — its answer, the ids it read
+   * DISPATCH-WORKERS-PLAN D-DSW56 (a), D-DSW75 (0777): every dispatch flow unit's run — its answer, the ids it read
    * and its check results. What led to an order or a booked load is evidence, and FMCSA counts dispatch records among
    * the hours-of-service supporting documents kept at least six months (49 CFR 395.8(k)); the full period is
    * Q-DSW28. Append-only; an old month leaves by DETACH after export, never by a retention rule.

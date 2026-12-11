@@ -1,4 +1,4 @@
-// Silvicom 360 — the dispatch workers' flow record (migration 0773, DISPATCH-WORKERS-PLAN DSW-F1, D-DSW75).
+// Silvicom 360 — the dispatch workers' flow record (migration 0777, DISPATCH-WORKERS-PLAN DSW-F1, D-DSW75).
 //
 // What it pins:
 //   1. the three tables exist with row level security on, and no client role can read or write them;

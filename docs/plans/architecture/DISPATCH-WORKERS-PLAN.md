@@ -1388,7 +1388,7 @@ or the question named.
   measured peak does not fit (Q-DSW33 (2)). Every step of Build 1 can be built and run: the lane, the flow
   record, the thin path in containers and then on staging, the readers, the rules, the hours model with its
   replay, the rate-confirmation profile, the door for real rate confirmations, and both flows in Shadow (§9).
-- **D-DSW102. The flow record's shape, as DSW-F1's migration built it** (0773, 2026-12-10). (1) A flow run is
+- **D-DSW102. The flow record's shape, as DSW-F1's migration built it** (0777, 2026-12-10). (1) A flow run is
   one pass of a flow over one subject. It has an id on every unit run and no table of its own, so D-DSW75
   stays three tables. (2) A unit run's answer is one of five: `value` or `unknown` for research (D-DSW18),
   `yes`, `no` or `unknown` for a rule or a check (D-DSW98), and `failed` for a unit that threw. `unknown`
