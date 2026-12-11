@@ -75,11 +75,12 @@ export const REQUIREMENT_TERMS: readonly RequirementTerm[] = [
   { id: "un_number", requirement: "hazmat", pattern: /\bUN[\s-]?\d{4}\b/gi, strong: true },
   { id: "na_number", requirement: "hazmat", pattern: /\bNA[\s-]?\d{4}\b/g, strong: true },
   // The nine hazard classes of 49 CFR 173.2, with a division ("class 2.1"). A "Class 8" TRUCK is a weight class
-  // of vehicle, common in postings, so "class N" followed by truck/tractor/vehicle is not a hazard class.
+  // of vehicle and a "Class 1 CDL" a licence, so "class N" directly followed by truck(s), tractor(s), vehicle(s) or
+  // CDL is not a hazard class (MAIN, RULES Q5). The exclusion is this one lookahead: it never touches another term.
   {
     id: "hazard_class",
     requirement: "hazmat",
-    pattern: /\b(?:haz(?:ard|ardous|mat)?\s+)?class\s+[1-9](?:\.[1-6])?\b(?!\s*(?:trucks?|tractors?|vehicles?)\b)/gi,
+    pattern: /\b(?:haz(?:ard|ardous|mat)?\s+)?class\s+[1-9](?:\.[1-6])?\b(?!\s*(?:trucks?|tractors?|vehicles?|CDL)\b)/gi,
     strong: true,
   },
   // The CDL endorsement letters: H is hazmat, N tanker, X both (49 CFR 383.93(b)).

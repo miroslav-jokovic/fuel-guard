@@ -1881,6 +1881,7 @@ Nothing in §9 is built on the expected answer to any of these.
 So **the commodity does not tell the trailer**, any more than the customer does (M33). What is left is McLeod's own order temperature, which is not mirrored and is read only through the API, never by SQL (D-DSW15), and the rate confirmation's equipment line (DSW-B3). | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27 (**the mirror's half answered: no**); DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
 | U70 | What the load-board mail holds: of the 1,401 messages counted in a week (the broker-mail plan's F6), how many state a load we could take and with which fields; the rest are counter-offers and lane notices. | the first week of DSW-S8 in Shadow | RES-29; how much freight mail can bring |
 | U71 | How often a broker moves a time when asked, and how far. M40 cannot say. | the dispatchers' recorded answers, from DSW-S5 on outside loads | RES-30; the reach of §17 |
+| U73 | How often LOG-18 passes over a requirement word inside an absence phrase ("non-hazmat", "no tarps") that RES-9 read as a requirement of the same posting — the talk-out route the phrases leave open (MAIN's ruling on RULES Q1, 2026-12-11). Either finding removes the pair, so nothing is shown wrongly; the count says whether the phrases are safe to keep | Shadow: LOG-18's `passedOver` against RES-9's requirements, per posting, from DSW-S3c on outside postings | LOG-18's absence phrases |
 
 ---
 

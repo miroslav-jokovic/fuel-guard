@@ -123,8 +123,21 @@ describe("LOG-18 — hazard classes", () => {
     expect(run(text).requirements).toEqual(["hazmat"]);
   });
 
-  it.each(["Class 8 truck", "class 8 tractors only", "class 7 vehicle", "class 10", "class A CDL"])("%s is not a hazard class", (text) => {
-    expect(run(text).requirements).toEqual([]);
+  it.each(["Class 8 truck", "Class 8 tractor", "class 8 tractors only", "class 7 vehicle", "class 10", "class A CDL", "Class 1 CDL"])(
+    "%s is not a hazard class",
+    (text) => {
+      expect(run(text).requirements).toEqual([]);
+    },
+  );
+
+  it("the vehicle exclusion is narrow: 'Class 8 tractor, class 3 flammable' is hazmat (MAIN, RULES Q5)", () => {
+    const a = run("Class 8 tractor, class 3 flammable");
+    expect(a.requirements).toEqual(["hazmat"]);
+    expect(a.finds.map((f) => f.words)).toEqual(["class 3"]);
+  });
+
+  it("the vehicle exclusion never hides another sign: 'Class 8 tractor, UN1203, placards' is hazmat", () => {
+    expect(run("Class 8 tractor, UN1203, placards").finds.map((f) => f.termId).sort()).toEqual(["placard", "un_number"]);
   });
 });
 

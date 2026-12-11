@@ -53,10 +53,11 @@ module comment:
 2. Strong signs never pass over, whatever the text says (`strong`):
    - a UN/NA number, a placard, "HM", the H/N/X endorsements;
    - a tank(er) endorsement, and "TWIC required" (new term);
-   - a hazard class (new term, 49 CFR 173.2's nine classes with a division). "Class 8 truck/tractor/vehicle" is a
-     vehicle weight class, so it is not a hazard class. That exclusion is raised with MAIN.
-3. Every passed-over occurrence stays in the answer and so in the flow record. The Shadow count of those against
-   RES-9 needs a U number, asked of MAIN.
+   - a hazard class (new term, 49 CFR 173.2's nine classes with a division). "Class N" directly followed by
+     truck(s), tractor(s), vehicle(s) or CDL is not a hazard class (MAIN, RULES Q5). The exclusion touches no
+     other term.
+3. Every passed-over occurrence stays in the answer and so in the flow record. Shadow counts those against RES-9 as
+   U73 (new §7 row).
 4. The module comment cites the ruling and names the residual risk: a hazmat posting that says only "non-hazmat"
    and has no strong sign rests on RES-9 and, at booking, CHK-4.
 
@@ -64,7 +65,7 @@ The unit's version goes from 1 to 2. Nothing has run it yet.
 
 ## Checked
 
-LOG-18: 72 tests now. Each strong sign is tested inside a "non-hazmat" posting; a phrase cannot negate a strong
+LOG-18: 76 tests now. Each strong sign is tested inside a "non-hazmat" posting; a phrase cannot negate a strong
 term (the list's own test); hazard classes and the vehicle-class look-alikes.
 
 `tripMath.test.ts` (13 tests: the board's figures leg by leg, empty/loaded split, zero empty miles, each unknown;
