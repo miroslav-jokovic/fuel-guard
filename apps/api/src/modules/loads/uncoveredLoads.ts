@@ -21,7 +21,7 @@
  * Org-scoped on every read (the service role bypasses RLS); stops in `IN_LIST_CHUNK` slices (`chunks`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chunks, loadBoardState, type LoadStatus } from "@silvicom/shared";
+import { chunks, loadBoardState, type LoadStatus, type OwnOpenLoad, type OwnOpenStop } from "@silvicom/shared";
 
 /** 49 were open on 2026-12-09 (M27); a list that reaches this many is marked `truncated`, never silently cut. */
 export const UNCOVERED_CAP = 500;
@@ -29,38 +29,14 @@ const STOP_CAP = 5000;
 /** Only these statuses can be uncovered (`loadBoardState`); the filter keeps the read to open, unplanned work. */
 const MAY_BE_UNCOVERED: readonly LoadStatus[] = ["pending_approval", "draft"];
 
-export interface UncoveredStop {
-  seq: number;
-  kind: "pickup" | "dropoff";
-  name: string | null;
-  city: string | null;
-  state: string | null;
-  postalCode: string | null;
-  appointmentStart: string | null;
-  appointmentEnd: string | null;
-  lat: number | null;
-  lon: number | null;
-}
-
-export interface UncoveredLoad {
-  id: string;
-  ref: string;
-  status: LoadStatus;
-  /** McLeod's own code (`A` for the measured 49), as the mirror holds it. */
-  externalStatus: string | null;
-  customerCode: string | null;
-  customerName: string | null;
-  brokerRef: string | null;
-  commodity: string | null;
-  weightLbs: number | null;
-  pieces: number | null;
-  hazmat: boolean;
-  /** ⚠ The ASSIGNED trailer's type, not the one the load needs (E49): empty on a load with no trailer. */
-  equipment: string | null;
-  /** When the mirror first saw the load (M27's "in the mirror under a day"). */
-  createdAt: string;
-  stops: UncoveredStop[];
-}
+/**
+ * The list's shapes are the shared package's (`dispatch/research/sourceOwn.ts`), so RES-8 `source_own` reads
+ * exactly what this returns, with no second copy of the fields (CLAUDE.md "deriving beats restating").
+ * `externalStatus` is McLeod's own code (`A` for the measured 49); `createdAt` is when the mirror first saw the
+ * load (M27's "in the mirror under a day").
+ */
+export type UncoveredStop = OwnOpenStop;
+export type UncoveredLoad = OwnOpenLoad;
 
 type LoadRow = {
   id: string; ref: string; status: string; source: string | null; external_status: string | null;
