@@ -69,6 +69,17 @@ test("Mail reading says the day all reading stops, and words 'not approved' the 
   await expect(added).not.toContainText("Not read");
   // The dispatcher off the list, above, in the same words.
   await expect(page.getByText("Not approved", { exact: true })).toHaveCount(2);
+  // RW-M7 design check (2026-12-10): an empty Backups cell printed the raw `[]`, and the Outlook sentence on one line
+  // pushed the dispatchers' table past its card at desk width.
+  await expect(page.locator("main")).not.toContainText("[]");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(page.getByText("Mail reading stops on")).toBeVisible();
+  const fits = await page.locator("table").first().evaluate((t) => {
+    const box = t.parentElement!;
+    return box.scrollWidth <= box.clientWidth + 1;
+  });
+  expect(fits).toBe(true);
   expect(s.unstubbed).toEqual([]);
 
   const dir = process.env.MAIL_READING_SHOTS;

@@ -129,11 +129,13 @@ function status(m: BrokerMailMailbox): { tone: BadgeTone; text: string; hint: st
 // `card:` marks — where each column stands on a phone (SMALL-SCREENS-PLAN D-SM2, Q-SM6, 2026-11-28). Outlook's word
 // with its hint is the row's one sentence: on the top line, beside "Leave out" or "Link", it ran 48 px past a 390 px
 // card (measured 2026-12-07, RW-M2's design check).
+// At desk the same sentence wraps inside 18rem (whitespace-normal max-w-72, the Recruitment table's rule) — one
+// unwrapped line pushed Backups past a 1440 px card's edge (RW-M7 design check, 2026-12-10).
 const columns: DataTableColumn[] = [
   { key: "name", label: "Dispatcher", card: "title" },
   { key: "email", label: "Sign-in email", card: "meta" },
   { key: "mcleodLogins", label: "McLeod login", card: "meta" },
-  { key: "status", label: "Outlook", card: "sentence" },
+  { key: "status", label: "Outlook", card: "sentence", width: "xl", cellClass: "whitespace-normal max-w-72" },
   { key: "texts", label: "Texts", card: "figure" },
   { key: "backups", label: "Backups", card: "detail" },
   { key: "act", label: "", align: "right", card: "status" },
@@ -224,6 +226,9 @@ const rowOf = (r: unknown) => r as BrokerMailMailbox;
               <AppButton v-if="rowOf(row).userId && rowOf(row).reason === null" variant="link" class="block" @click="editing = rowOf(row)">
                 {{ rowOf(row).backups.length ? "Change" : "Choose backups" }}
               </AppButton>
+              <!-- A dispatcher who is not read has no backups to choose; without this the empty slot let the table print
+                   the raw `[]` (seen as "▯" in the RW-M7 design check, 2026-12-10). -->
+              <span v-if="!rowOf(row).backups.length && !(rowOf(row).userId && rowOf(row).reason === null)" class="text-ink-tertiary">—</span>
             </template>
             <template #cell-act="{ row }">
               <AppButton

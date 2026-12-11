@@ -38,7 +38,7 @@ const columns: DataTableColumn[] = [
   { key: "mailbox", label: "Mailbox", card: "title" },
   { key: "purposes", label: "Read for", card: "detail" },
   { key: "owner", label: "Whose", card: "detail" },
-  { key: "status", label: "Outlook", card: "sentence" },
+  { key: "status", label: "Outlook", card: "sentence", width: "xl", cellClass: "whitespace-normal max-w-72" },
   { key: "act", label: "", align: "right", card: "status" },
 ];
 const rowOf = (r: unknown) => r as MailReadingAdded;
