@@ -9,3 +9,4 @@ export * from "./driverHome.js";
 export * from "./driverFile.js";
 export * from "./trailerState.js";
 export * from "./sourceOwn.js";
+export * from "./driverHours.js";

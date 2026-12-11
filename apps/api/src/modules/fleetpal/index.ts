@@ -51,7 +51,7 @@ export {
   type FleetpalSyncState,
   type SyncPosition,
 } from "./syncState.js";
-export { listUnits, countUnmatched, stageUnit, setMatch, type FleetpalUnitRow } from "./units.js";
+export { listUnits, countUnmatched, readMatchedUnitIds, stageUnit, setMatch, type FleetpalUnitRow } from "./units.js";
 export {
   matchFleetpalUnit,
   normaliseUnitNumber,

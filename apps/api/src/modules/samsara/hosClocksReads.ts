@@ -48,6 +48,20 @@ const clockOf = (r: ClockRow): DispatchBoardHos => ({
   fetchedAt: r.fetched_at,
 });
 
+/** Samsara's driver id → ours, through `drivers.samsara_driver_id` (the table has no foreign key, 0450). */
+async function ourDriverIds(admin: SupabaseClient, orgId: string): Promise<Map<string, string>> {
+  const ds = await fetchAllPaged<{ id: string; samsara_driver_id: string }>((from, to) =>
+    admin
+      .from("drivers")
+      .select("id, samsara_driver_id")
+      .eq("org_id", orgId)
+      .not("samsara_driver_id", "is", null)
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  return new Map(ds.map((d) => [d.samsara_driver_id, d.id]));
+}
+
 export async function readHosClocks(
   admin: SupabaseClient,
   orgId: string,
@@ -63,16 +77,7 @@ export async function readHosClocks(
   const byDriverId = new Map<string, DispatchBoardHos>();
   if (rows.length === 0) return { byDriverId, newestAt: null };
 
-  const ds = await fetchAllPaged<{ id: string; samsara_driver_id: string }>((from, to) =>
-    admin
-      .from("drivers")
-      .select("id, samsara_driver_id")
-      .eq("org_id", orgId)
-      .not("samsara_driver_id", "is", null)
-      .order("id", { ascending: true })
-      .range(from, to),
-  );
-  const ours = new Map(ds.map((d) => [d.samsara_driver_id, d.id]));
+  const ours = await ourDriverIds(admin, orgId);
 
   let newestAt: string | null = null;
   for (const r of rows) {
@@ -82,6 +87,34 @@ export async function readHosClocks(
     byDriverId.set(id, clockOf(r));
   }
   return { byDriverId, newestAt };
+}
+
+/**
+ * Every driver's clocks WITH Samsara's two cycle fields (0767, O12), keyed by our driver id — for the dispatch
+ * workers' RES-3 (`driver_hours`), which hands them to the hours model (D-DSW67). A reader of its own, not a wider
+ * `readHosClocks`, because the board's row carries `DispatchBoardHos` to the browser and the cycle fields are not
+ * the board's. The mapping is `clockOf`'s, so the two cannot read one row differently. Org-scoped on both reads.
+ */
+export async function readHosClocksWithCycle(
+  admin: SupabaseClient,
+  orgId: string,
+): Promise<Map<string, DispatchBoardHos & { cycleTomorrowMs: number | null; cycleStartedAt: string | null }>> {
+  const rows = await fetchAllPaged<ClockRow & { cycle_tomorrow_ms: number | string | null; cycle_started_at: string | null }>((from, to) =>
+    admin
+      .from("driver_hos_clocks")
+      .select("samsara_driver_id, duty_status, drive_remaining_ms, shift_remaining_ms, cycle_remaining_ms, break_remaining_ms, fetched_at, cycle_tomorrow_ms, cycle_started_at")
+      .eq("org_id", orgId)
+      .order("samsara_driver_id", { ascending: true })
+      .range(from, to),
+  );
+  const out = new Map<string, DispatchBoardHos & { cycleTomorrowMs: number | null; cycleStartedAt: string | null }>();
+  if (rows.length === 0) return out;
+  const ours = await ourDriverIds(admin, orgId);
+  for (const r of rows) {
+    const id = ours.get(r.samsara_driver_id);
+    if (id) out.set(id, { ...clockOf(r), cycleTomorrowMs: ms(r.cycle_tomorrow_ms), cycleStartedAt: r.cycle_started_at });
+  }
+  return out;
 }
 
 /**

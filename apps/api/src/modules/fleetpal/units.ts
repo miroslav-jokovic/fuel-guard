@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FleetpalUnit } from "@silvicom/shared";
+import { fetchAllPaged, type FleetpalUnit } from "@silvicom/shared";
 
 /**
  * FleetPal units, and how each resolves to one of our vehicles or trailers
@@ -170,4 +170,26 @@ export async function setMatch(
     .eq("fleetpal_id", fleetpalId);
   if (error) return { error: error.message };
   return { ok: true };
+}
+
+/**
+ * Which of our trucks and trailers FleetPal has matched to a live unit — for the dispatch workers' RES-6
+ * (`unit_shop`), which must tell "nothing is due" from "FleetPal does not know this unit" (§5.2). An archived unit
+ * is not a match: FleetPal no longer schedules its work. Paged (the table outgrows PostgREST's 1,000-row cap) and
+ * it THROWS on a read error, unlike `listUnits`, because an empty answer here would read as "nothing matched".
+ */
+export async function readMatchedUnitIds(admin: SupabaseClient, orgId: string): Promise<{ vehicleIds: Set<string>; trailerIds: Set<string> }> {
+  const rows = await fetchAllPaged<{ vehicle_id: string | null; trailer_id: string | null }>((from, to) =>
+    admin
+      .from("fleetpal_units")
+      .select("vehicle_id, trailer_id")
+      .eq("org_id", orgId)
+      .is("archived_at", null)
+      .order("id")
+      .range(from, to),
+  );
+  return {
+    vehicleIds: new Set(rows.map((r) => r.vehicle_id).filter((id): id is string => !!id)),
+    trailerIds: new Set(rows.map((r) => r.trailer_id).filter((id): id is string => !!id)),
+  };
 }
