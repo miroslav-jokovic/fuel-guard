@@ -25,7 +25,7 @@ import {
   type RepairBillsFacts,
   type RepairBillsHold,
 } from "@silvicom/shared";
-import type { OpsPlannedAction, OpsRunRow, OpsSourceRun, OpsStore, PlaybookRuntime } from "../../../modules/ops/index.js";
+import type { OpsPlannedAction, OpsRunRow, OpsSourceRun, OpsStore, PlaybookRuntime, RunSucceededAction } from "../../../modules/ops/index.js";
 import type { ReadOfBytes } from "../../../modules/document-reading/index.js";
 import { isSettledBillMail, type BillMailRow, type BillMatch, type BillUnitSubject } from "../../../modules/fleetpal/index.js";
 import { startSourceRuns, type LiveSource } from "../sourceRuns.js";
@@ -54,9 +54,10 @@ export interface RepairBillsDeps {
   /** The matcher against FleetPal as it stands now (`matchBill` over `billMatchSources`). */
   matchBill(orgId: string, bill: RepairBill, mail: BillMailRow): Promise<BillMatch>;
   unitSubject(orgId: string, unitFleetpalId: string): Promise<BillUnitSubject | null>;
-  /** The step keys of this run's COMPLETED `followups.open_case` actions (ops' `readRunSucceededSteps`). */
-  handOffSteps(orgId: string, runId: string): Promise<string[]>;
-  settleHandedOff(orgId: string, id: string, reason: string, now: Date): Promise<unknown>;
+  /** This run's COMPLETED `followups.open_case` actions, with their results (ops' `readRunSucceededActions`). */
+  handOffs(orgId: string, runId: string): Promise<RunSucceededAction[]>;
+  /** Settles the row `handed_off`, naming the case the hand-off went to (0770) when the action recorded one. */
+  settleHandedOff(orgId: string, id: string, reason: string, followUpId: string | null, now: Date): Promise<unknown>;
   /** When FleetPal's paperwork was last swept whole (`readFleetpalPaperworkSyncedAt`, B#9); null = unknown. */
   fleetpalSyncedAt(orgId: string): Promise<string | null>;
   /** Names this run on the open ledger row (`stampBillMailRun`, B#6). */
@@ -85,6 +86,12 @@ const NOT_FOUND = (id: string, fleetpalSyncedAt: string | null): RepairBillsFact
   subject: { kind: "repair_bill", key: id, name: null }, receivedAt: new Date(0).toISOString(), handedOff: false, fleetpalSyncedAt,
 });
 
+/** The case `followups.open_case` answered (`{ caseId }`); anything else is no case, and the row still settles. */
+function caseIdOf(result: Record<string, unknown> | null): string | null {
+  const id = result?.caseId;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
 export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run: OpsRunRow, now: Date): Promise<RepairBillsFacts> {
   // Read first: the matcher below reads FleetPal's staged tables, and this is how old they are (B#9).
   const fleetpalSyncedAt = await deps.fleetpalSyncedAt(orgId);
@@ -108,10 +115,12 @@ export async function gatherRepairBill(deps: RepairBillsDeps, orgId: string, run
     facts = { ...base, settled: false, read: "done", handOffReason: decision.reason, subject: unit ?? billSubject(mail, verdict.bill) };
   }
 
-  // The run's own record: its hand-off completed, so the ledger says so (see the top).
-  const handedOff = (await deps.handOffSteps(orgId, run.id)).includes(REPAIR_BILL_HAND_OFF_STEP);
-  if (handedOff && facts.handOffReason) {
-    await deps.settleHandedOff(orgId, mail.id, facts.handOffReason, now);
+  // The run's own record: its hand-off completed, so the ledger says so (see the top) — and names the case it went
+  // to (0770, lane B audit B#3), so the desk lists every bill on that case, one line each.
+  const handOff = (await deps.handOffs(orgId, run.id)).find((a) => a.stepKey === REPAIR_BILL_HAND_OFF_STEP);
+  const handedOff = handOff !== undefined;
+  if (handOff && facts.handOffReason) {
+    await deps.settleHandedOff(orgId, mail.id, facts.handOffReason, caseIdOf(handOff.result), now);
     return { ...facts, handedOff: true, settled: true };
   }
   return { ...facts, handedOff };

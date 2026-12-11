@@ -75,10 +75,13 @@ export async function fileAlreadySettled(admin: SupabaseClient, orgId: string, s
  * Settles an open row as handed to a person. Only from `received` / `failed`: a settled outcome is final (0743 RB002),
  * so a second settle — a replayed cycle, two runners — finds the row settled and answers so instead of raising.
  */
-export async function settleBillMailHandedOff(admin: SupabaseClient, orgId: string, id: string, reason: string, now: Date): Promise<"settled" | "already_settled"> {
+export async function settleBillMailHandedOff(
+  admin: SupabaseClient, orgId: string, id: string, reason: string, followUpId: string | null, now: Date,
+): Promise<"settled" | "already_settled"> {
   const { data, error } = await admin
     .from("repair_bill_mails")
-    .update({ state: "handed_off", hand_off_reason: reason, settled_at: now.toISOString(), last_tried_at: now.toISOString() })
+    // 0770 (B#3): the case the hand-off went to, in the same update that settles the row — final after it.
+    .update({ state: "handed_off", hand_off_reason: reason, follow_up_id: followUpId, settled_at: now.toISOString(), last_tried_at: now.toISOString() })
     .eq("org_id", orgId).eq("id", id).in("state", [...OPEN_BILL_MAIL_STATES])
     .select("id");
   if (error) throw new Error(`repair_bill_mails settle: ${error.message}`);

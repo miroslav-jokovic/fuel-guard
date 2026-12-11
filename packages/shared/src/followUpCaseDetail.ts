@@ -25,6 +25,10 @@ import type { OPS_WORKER_ESCALATED } from "./ops/worker.js";
  * "read 14:31" from the same answer a briefing counts.
  */
 
+/** The rule's call script (D-WD28): *Say* what the warning is, *Ask* the question. See `CallScript`. Moved here from
+ * followUpContract.ts (at its line budget) when the drawer gained its bills (0770); that file's detail carries it. */
+export const followUpCallScriptSchema = z.object({ say: z.string(), ask: z.string() });
+
 export const FOLLOW_UP_COMMUNICATION_STATUSES = [...COMMUNICATION_EVENT_KINDS, "unknown"] as const satisfies readonly CommunicationStatus[];
 
 export const followUpCommunicationSchema = z.object({
