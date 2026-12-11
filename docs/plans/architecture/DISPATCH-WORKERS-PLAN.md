@@ -1494,7 +1494,8 @@ reversing it costs.
   D-DSW69 said such a load is ordered by its bare rate per mile. That puts two different measures in one list —
   a ratio to a band for some loads, dollars a mile for others — and a list sorted on two measures has no
   meaning. So a band with fewer loads than the rung's minimum (§17, "Loads a rung needs") is merged with the
-  next longer band, then the next, until it has enough; the merge is recorded on the load. Only when our whole
+  next longer band, then the next, until it has enough; the longest band, having no longer neighbour, borrows
+  from the next shorter (RULES, 2026-12-11); the merge is recorded on the load. Only when our whole
   history of that basis is too thin does the search fall back to the bare figure, and then for every load in it.
 - **D-DSW119. The reach of a moved time is chosen from data, not before it (Q-DSW40 stays open, and blocks
   nothing).** LOG-19 already names the smallest move that passes. In Shadow it computes that move up to 24 hours
@@ -1923,6 +1924,7 @@ Nothing in §9 is built on the expected answer to any of these.
 So **the commodity does not tell the trailer**, any more than the customer does (M33). What is left is McLeod's own order temperature, which is not mirrored and is read only through the API, never by SQL (D-DSW15), and the rate confirmation's equipment line (DSW-B3). | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27 (**the mirror's half answered: no**); DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
 | U70 | What the load-board mail holds: of the 1,401 messages counted in a week (the broker-mail plan's F6), how many state a load we could take and with which fields; the rest are counter-offers and lane notices. | the first week of DSW-S8 in Shadow | RES-29; how much freight mail can bring |
 | U71 | How often a broker moves a time when asked, and how far. M40 cannot say. | the dispatchers' recorded answers, from DSW-S5 on outside loads | RES-30; the reach of §17 |
+| U73 | How often LOG-18 passes over a requirement word inside an absence phrase ("non-hazmat", "no tarps") that RES-9 read as a requirement of the same posting — the talk-out route the phrases leave open (MAIN's ruling on RULES Q1, 2026-12-11). Either finding removes the pair, so nothing is shown wrongly; the count says whether the phrases are safe to keep | Shadow: LOG-18's `passedOver` against RES-9's requirements, per posting, from DSW-S3c on outside postings | LOG-18's absence phrases |
 
 ---
 
