@@ -177,7 +177,13 @@ export async function recordDriverSmsReceipt(admin: SupabaseClient, receipt: { m
 /**
  * A driver's text to the driver line, tied to the latest text we sent them there in the last three days: a
  * reply becomes an inbound message plus `replied` on ours; a STOP is `opted_out` on ours (the line's own
- * handler stops the number). Nothing sent in three days = nothing to tie it to, so nothing is recorded.
+ * handler stops the number).
+ *
+ * A text that answers nothing of ours (nothing sent in three days) is a message the driver STARTED — "truck won't
+ * start" arrives exactly that way. Before D-RW83 (lane M, 2026-12-11) it was recorded nowhere but the webhook's
+ * log; now it is an inbound message with no `in_reply_to`, in every carrier whose roster names one driver for the
+ * number (`lineTexts`' own read — a number two drivers share stays unrecorded rather than guessed). A STOP or START
+ * that answers nothing still records nothing: the line's own handler is its record.
  *
  * ORC-M4 (D-ORC37): a STOP to a CATEGORISED text (its template key's namespace, `driverMessageCategory`) also
  * opts the driver out of that category on every channel, so a STOP to an idle reminder ends idle reminders in
@@ -196,8 +202,9 @@ export async function recordDriverLineInbound(
 ): Promise<boolean> {
   const at = now.toISOString();
   if (kind === "start") return resumeForNumber(admin, phone, at);
-  const latest = answeredText(await lineTexts(admin, phone, now));
-  if (!latest) return false;
+  const texts = await lineTexts(admin, phone, now);
+  const latest = answeredText(texts);
+  if (!latest) return kind === "reply" ? (await recordStartedText(admin, texts, phone, body, inboundId, at)).length > 0 : false;
   if (kind === "stop") {
     // The opt-out first: it is what stops the next message; the ledger's `opted_out` event only reports it.
     // A STOP retried by Telnyx, or said twice, records the opt-out once: only a change is a new fact.
@@ -216,6 +223,24 @@ export async function recordDriverLineInbound(
   });
   await recordCommunicationEvent(admin, { orgId: latest.orgId, communicationId: latest.id, kind: "replied", occurredAt: at, eventKey: `sms:reply:${inboundId || now.getTime()}`, detail: { reply: replyId } });
   return true;
+}
+
+/** A driver-started text, once per carrier whose roster names its driver (D-RW83). Returns the rows it recorded. */
+export interface StartedMessage { orgId: string; driverId: string; communicationId: string }
+async function recordStartedText(
+  admin: SupabaseClient, texts: readonly LineText[], phone: string, body: string, inboundId: string, at: string,
+): Promise<StartedMessage[]> {
+  const out: StartedMessage[] = [];
+  for (const t of texts) {
+    const id = await recordCommunication(admin, {
+      orgId: t.orgId, channel: "sms", direction: "inbound", counterpartKind: "driver", driverId: t.driverId,
+      counterpartAddress: phone, body: redactLinks(body).slice(0, 20_000), provider: "telnyx", providerMessageId: inboundId || null,
+      dedupKey: inboundId ? `telnyx:${inboundId}` : `sms_in:${phone.replace(/\D/g, "")}:${Date.parse(at)}`,
+      authorKind: "counterpart", firstEvent: "delivered", occurredAt: at,
+    });
+    if (id) out.push({ orgId: t.orgId, driverId: t.driverId, communicationId: id });
+  }
+  return out;
 }
 
 /** One carrier's driver behind the number, and the latest text we sent them on the line in the lookback. */
