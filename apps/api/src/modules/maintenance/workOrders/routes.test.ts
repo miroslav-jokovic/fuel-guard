@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { APPROVE_WORK_ORDERS_PERMISSION, shippedPermission, type AuthContext, type RepairWorkOrderListResponse, type RepairWorkOrderRunResponse } from "@silvicom/shared";
+import { APPROVE_WORK_ORDERS_PERMISSION, shippedPermission, type AuthContext, type RepairCanWaitListResponse, type RepairWorkOrderListResponse, type RepairWorkOrderRunResponse } from "@silvicom/shared";
 import { createApp } from "../../../app.js";
 import { loadEnv } from "../../../env.js";
 import { createSupabaseRecorder, expectOrgScoped, type SupabaseRecorder } from "../../../testing/supabaseRecorder.js";
@@ -81,7 +81,7 @@ const order = (o: Record<string, unknown> = {}) => ({
 
 type RpcAnswer = unknown | { error: { code: string; message: string } };
 
-function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string, unknown>[]; rpc?: Record<string, RpcAnswer>; runs?: Record<string, unknown>[]; steps?: Record<string, unknown>[] } = {}): SupabaseRecorder {
+function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string, unknown>[]; rpc?: Record<string, RpcAnswer>; runs?: Record<string, unknown>[]; steps?: Record<string, unknown>[]; cases?: Record<string, unknown>[]; events?: Record<string, unknown>[] } = {}): SupabaseRecorder {
   rec = createSupabaseRecorder({
     tables: {
       org_role_surface_access: [],
@@ -99,6 +99,8 @@ function seed(over: { orders?: Record<string, unknown>[]; grants?: Record<string
       audit_logs: [],
       ops_playbook_runs: postgrestFixture(over.runs ?? []),
       ops_playbook_steps: postgrestFixture(over.steps ?? []),
+      breakdowns: postgrestFixture(over.cases ?? []),
+      breakdown_events: postgrestFixture(over.events ?? []),
     },
     rpc: (fn: string) => {
       if (over.rpc && fn in over.rpc) return over.rpc[fn];
@@ -537,5 +539,68 @@ describe("the doors other lanes write through", () => {
     const read = vi.fn();
     expect(await checkRepairStore({} as never, ORG, null, read)).toBeNull();
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('"Can wait — FleetPal issue" (D-RW56)', () => {
+  const CASE = "70000000-0000-4000-8000-00000000000a";
+  const CLOSED = "70000000-0000-4000-8000-00000000000b";
+  const APPROVED = "70000000-0000-4000-8000-00000000000c";
+  const ISSUE = { name: "Left marker lamp out", description: "Driver reports the left side marker lamp is out.", priority: "LOW", component: "034-001-002", run_id: RUN };
+  const caseRow = (id: string, status = "open") => ({ id, org_id: ORG, unit_kind: "truck", vehicle_id: TRUCK, trailer_id: null, status, version: 5 });
+  const event = (id: string, kind: string, at: string) => ({ breakdown_id: id, org_id: ORG, kind, payload: kind === "issue_proposed" ? ISSUE : {}, created_at: at });
+  const cases = [caseRow(CASE), caseRow(CLOSED, "closed"), caseRow(APPROVED)];
+  const events = [
+    event(CASE, "issue_proposed", "2026-12-10T14:00:00Z"),
+    event(CLOSED, "issue_proposed", "2026-12-10T13:00:00Z"),
+    event(APPROVED, "issue_proposed", "2026-12-10T12:00:00Z"),
+    event(APPROVED, "issue_approved", "2026-12-10T12:30:00Z"),
+  ];
+
+  it("lists only the open case's unapproved proposal, its unit named and its words exactly as FleetPal will get them", async () => {
+    seed({ cases, events });
+    const res = await call("/can-wait", "auditor");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as RepairCanWaitListResponse;
+    expect(body.issues).toEqual([
+      {
+        breakdownId: CASE,
+        version: 5,
+        unit: { kind: "truck", id: TRUCK, number: "702" },
+        name: ISSUE.name,
+        description: ISSUE.description,
+        priority: "LOW",
+        component: "034-001-002",
+        proposedAt: "2026-12-10T14:00:00.000Z",
+      },
+    ]);
+    expectOrgScoped(rec, ORG, EXEMPT);
+    expect((await call("/can-wait", "driver")).status).toBe(403);
+  });
+
+  it("approving is the approver's act: refused to a viewer before 0753's door is called", async () => {
+    seed({ cases, events });
+    expect((await post(`/can-wait/${CASE}/approve`, "auditor", { version: 5 })).status).toBe(403);
+    expect(rpcArgs("approve_breakdown_issue")).toHaveLength(0);
+  });
+
+  it("approves at the version the screen saw, as the person, and audits it on the breakdown", async () => {
+    seed({ cases, events, rpc: { approve_breakdown_issue: { id: CASE, status: "open", version: 6 } } });
+    const res = await post(`/can-wait/${CASE}/approve`, "manager", { version: 5 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: CASE, version: 6 });
+    expect(rpcArgs("approve_breakdown_issue")).toEqual([{ p_org: ORG, p_actor: MANAGER, p_id: CASE, p_version: 5 }]);
+    expect(audits()).toEqual([expect.objectContaining({ action: "breakdown.issue_approved", entity: "breakdowns", entity_id: CASE })]);
+  });
+
+  it("a stale version is 0753's BD002 (409); an issue that stopped waiting is BD003, said in this screen's words", async () => {
+    seed({ rpc: { approve_breakdown_issue: { error: { code: "BD002", message: "conflict" } } } });
+    expect((await post(`/can-wait/${CASE}/approve`, "manager", { version: 4 })).status).toBe(409);
+    seed({ rpc: { approve_breakdown_issue: { error: { code: "BD003", message: "invalid_action" } } } });
+    const res = await post(`/can-wait/${CASE}/approve`, "manager", { version: 5 });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(await res.json())).toContain("no longer waiting");
+    expect(audits()).toEqual([]);
+    expect((await post("/can-wait/not-an-id/approve", "manager", { version: 5 })).status).toBe(404);
   });
 });

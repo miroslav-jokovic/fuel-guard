@@ -190,9 +190,10 @@ for (const role of ["anon", "authenticated"]) {
   const reasons = await checkValues("breakdowns", "close_reason");
   ok("BREAKDOWN_CLOSE_REASONS is 0681's close_reason CHECK", reasons.length > 0 && same(listOf("BREAKDOWN_CLOSE_REASONS"), reasons), JSON.stringify(reasons));
   // 0740 (RW-R1): `signal` is a detector's event, never a person's act. 0753 (RW-R3): the `issue_*` kinds have their own
-  // doors (propose / approve / record_breakdown_issue), so they are not `act_on_breakdown` actions either.
-  const kinds = (await checkValues("breakdown_events", "kind")).filter((k) => k !== "opened" && k !== "signal" && !k.startsWith("issue_"));
-  ok("BREAKDOWN_ACTIONS is breakdown_events' kinds less `opened`, `signal` (0740) and the issue doors' kinds (0753)", kinds.length > 0 && same(listOf("BREAKDOWN_ACTIONS"), kinds), JSON.stringify(kinds));
+  // doors (propose / approve / record_breakdown_issue), so they are not `act_on_breakdown` actions either; nor is 0772's
+  // `linked_repair_work_order`, written only by `link_breakdown_repair_work_order` when a person approves the order.
+  const kinds = (await checkValues("breakdown_events", "kind")).filter((k) => k !== "opened" && k !== "signal" && !k.startsWith("issue_") && k !== "linked_repair_work_order");
+  ok("BREAKDOWN_ACTIONS is breakdown_events' kinds less `opened`, `signal` (0740), the issue doors' kinds (0753) and 0772's link", kinds.length > 0 && same(listOf("BREAKDOWN_ACTIONS"), kinds), JSON.stringify(kinds));
   // 0740 (RW-R1): the detectors' origins are no office's to pick — read from their own CHECK, not restated.
   const detectorDef = (await db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'breakdowns_detector_origin_is_policy'`)).rows[0]?.d ?? "";
   const detector = [...detectorDef.slice(0, detectorDef.indexOf("opened_by_policy")).matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);

@@ -2,6 +2,7 @@ import {
   FOLLOW_UP_RUN_STATE_LABELS,
   REPAIR_WORK_ORDERS_HOLD_LABELS,
   runHoldText,
+  REPAIR_ISSUE_PRIORITIES,
   REPAIR_PRIORITY_CLASSES,
   REPAIR_WORK_ORDER_PRIORITIES,
   type RepairPriorityClass,
@@ -51,6 +52,9 @@ export const REPAIR_CLASS_WORDS: Record<RepairPriorityClass, string> = {
   NON_SCHEDULED: "Not scheduled — unplanned",
   EMERGENCY: "Emergency — roadside or breakdown",
 };
+/** A proposed FleetPal issue's priority (0753: FleetPal's `IssueRequest` enum, D-RW56); an unknown one reads as sent. */
+const ISSUE_PRIORITY_WORDS: Record<(typeof REPAIR_ISSUE_PRIORITIES)[number], string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+export const repairIssuePriorityWords = (p: string): string => ISSUE_PRIORITY_WORDS[p as keyof typeof ISSUE_PRIORITY_WORDS] ?? p;
 export const repairPriorityOptions = () => REPAIR_WORK_ORDER_PRIORITIES.map((v) => ({ value: v, label: REPAIR_PRIORITY_WORDS[v] }));
 export const repairClassOptions = () => REPAIR_PRIORITY_CLASSES.map((v) => ({ value: v, label: REPAIR_CLASS_WORDS[v] }));
 
