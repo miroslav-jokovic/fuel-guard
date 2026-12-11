@@ -123,3 +123,64 @@ describe("POST /api/repair-shops/:id/claims (RS7 §7.4)", () => {
     expect(rec.rpcs().some((c) => c.fn === "record_repair_shop_claims")).toBe(false);
   });
 });
+
+/**
+ * `POST /api/repair-shops/adopt` (REPAIR-SEARCH-PLAN §7.4; audit ruling Q3). 0763's `adopt_overture_place` owns the
+ * rules — serving release only, one row per (org, place), the copied fields — and its matrix proves them
+ * (`supabase/tests/repair-shops.test.mjs`); this pins the door: same gate as the claims, the tenant and person from
+ * the session, only the place's id from the caller, RS003 → 404, and an audit only when a row was made.
+ */
+describe("POST /api/repair-shops/adopt (§7.4, 0763)", () => {
+  const adopt = async (role: UserRole, body: unknown) => {
+    const res = await fetch(`${baseUrl}/api/repair-shops/adopt`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${role}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  const adoptCall = () => rec.rpcs().find((c) => c.fn === "adopt_overture_place")?.args as Record<string, unknown> | undefined;
+
+  it("answers module_disabled while roadrepair is off, and refuses a role without manage on Dispatch or Maintenance", async () => {
+    seed({ module: false });
+    expect((await adopt("dispatcher", { overtureId: "ov1" })).status).toBe(403);
+    seed();
+    expect((await adopt("accountant", { overtureId: "ov1" })).status).toBe(403);
+    expect(adoptCall()).toBeUndefined();
+  });
+
+  it("adopts with the session's org and person, answers 201 with the new row, and audits the place", async () => {
+    seed({ rpc: { adopt_overture_place: { id: SHOP, created: true } } });
+    const r = await adopt("fleet_manager", { overtureId: " ovTruck1 " });
+    expect([r.status, r.body]).toEqual([201, { id: SHOP, created: true }]);
+    expect(adoptCall()).toEqual({ p_org: ORG, p_actor: "u-fleet_manager", p_overture_id: "ovTruck1" });
+    const audit = JSON.stringify(rec.writtenRows("audit_logs"));
+    expect(audit).toContain("roadrepair.overture_place_adopted");
+    expect(audit).toContain("ovTruck1");
+  });
+
+  it("a place already adopted answers 200 with the same row and writes no audit", async () => {
+    seed({ rpc: { adopt_overture_place: { id: SHOP, created: false } } });
+    const r = await adopt("dispatcher", { overtureId: "ovTruck1" });
+    expect([r.status, r.body]).toEqual([200, { id: SHOP, created: false }]);
+    expect(rec.writtenRows("audit_logs")).toEqual([]);
+  });
+
+  it("a place outside the serving release is not found, with no audit", async () => {
+    seed({ rpc: { adopt_overture_place: { error: { code: "RS003", message: "not serving" } } } });
+    const r = await adopt("dispatcher", { overtureId: "ovOld" });
+    expect([r.status, (r.body.error as { code: string }).code]).toEqual([404, "not_found"]);
+    expect(rec.writtenRows("audit_logs")).toEqual([]);
+  });
+
+  it.each([
+    ["no id", {}],
+    ["a blank id", { overtureId: "   " }],
+    ["an id longer than 0739 stores", { overtureId: "x".repeat(65) }],
+    ["a name from the caller", { overtureId: "ov1", displayName: "Joe's" }],
+  ])("refuses %s before the database is asked", async (_name, body) => {
+    seed();
+    expect((await adopt("dispatcher", body)).status).toBe(400);
+    expect(adoptCall()).toBeUndefined();
+  });
+});

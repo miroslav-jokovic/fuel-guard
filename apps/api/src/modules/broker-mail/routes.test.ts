@@ -86,7 +86,7 @@ beforeEach(() => {
       broker_mail_settings: () => settingsRows,
       broker_mail_backups: [{ org_id: ORG, dispatcher_user_id: USER, backup_user_id: OTHER }],
       notification_contacts: [{ org_id: ORG, user_id: USER, verified_at: "2026-11-01T00:00:00Z", stopped_at: null }],
-      mail_gateway_config: () => [{ org_id: ORG, enabled: true, body_reading: false, mail_domains: ["silvicominc.com"], canary_result: "refused", canary_checked_at: null, disabled_reason: null, approved_mailboxes: approvedMailboxes }],
+      mail_gateway_config: () => [{ org_id: ORG, enabled: true, body_reading: false, mail_domains: ["silvicominc.com"], canary_result: "refused", canary_checked_at: null, disabled_reason: null, approved_mailboxes: approvedMailboxes, secret_sign_in_until: "2027-01-15T18:00:00+00:00" }],
       mail_gateway_mailboxes: [
         { org_id: ORG, mailbox: "ivo@silvicominc.com", owner_user_id: USER, state: "connected", last_read_at: "2026-11-25T15:00:00Z", unlinked_at: null, last_probe_at: null },
         { org_id: ORG, mailbox: "bills@silvicominc.com", owner_user_id: null, state: "not_connected", last_read_at: null, unlinked_at: null, last_probe_at: null },
@@ -214,6 +214,9 @@ describe("Settings › Broker mail — the admin's alone (Q-BM9)", () => {
     expect(r.status).toBe(200);
     expect(brokerMailAdminSchema.safeParse(r.json).success).toBe(true);
     expect(r.json.gateway).toMatchObject({ state: "ok", configured: true, enabled: true, mailDomains: ["silvicominc.com"] });
+    // M#6b: the secret sign-in's end is the day ALL reading stops — the page shows it, from 0741's own column.
+    expect(r.json.gateway.readingStopsAt).toBe("2027-01-15T18:00:00+00:00");
+    expect(rec.forTable("mail_gateway_config")[0]!.ops.find((o) => o.method === "select")?.args[0]).toContain("secret_sign_in_until");
     expect(r.json.mailboxes.map((m: { name: string | null; reason: string | null; state: string | null }) => [m.name, m.reason, m.state]))
       .toEqual([["Asen", null, null], ["Ivo", null, "connected"], [null, "not_linked", null]]);
     const ivo = r.json.mailboxes.find((m: { name: string | null }) => m.name === "Ivo");

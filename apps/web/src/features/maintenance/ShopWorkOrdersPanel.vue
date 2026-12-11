@@ -18,6 +18,7 @@ import { useOrgTimezone } from "@/composables/useOrgTimezone";
 import { formatDate } from "@/lib/format";
 import WorkOrderDrawer from "@/components/WorkOrderDrawer.vue";
 import RepairApprovalsSection from "@/features/maintenance/RepairApprovalsSection.vue";
+import RepairCanWaitSection from "@/features/maintenance/RepairCanWaitSection.vue";
 
 /**
  * Open work orders — FleetPal's in-flight repairs (FLEET-MANAGER-HOME-PLAN Q-FM6 (a)).
@@ -90,6 +91,7 @@ watch([search, () => sort.value.key, () => sort.value.dir], () => (page.value = 
 <template>
   <div class="space-y-4">
     <RepairApprovalsSection />
+    <RepairCanWaitSection />
     <p class="text-sm text-ink-tertiary">Repairs FleetPal has open, oldest first. They are worked and closed in FleetPal.</p>
 
     <DataWorkspace>

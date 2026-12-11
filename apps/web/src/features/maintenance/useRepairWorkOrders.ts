@@ -2,6 +2,8 @@ import { computed, type Ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   APPROVE_WORK_ORDERS_PERMISSION,
+  type FleetpalComponentSearchResponse,
+  type RepairCanWaitListResponse,
   type RepairStoreSearchResponse,
   type RepairWorkOrderRunResponse,
   type RepairWorkOrderEdit,
@@ -105,5 +107,36 @@ export function useRepairWorkOrderRunQuery(id: Ref<string>) {
     queryKey: [...REPAIR_WORK_ORDERS_KEY, "run", id] as const,
     enabled: computed(() => id.value !== ""),
     queryFn: async () => read(apiFetch<RepairWorkOrderRunResponse>(`${BASE}/${id.value}/run`), "Could not load what the worker did."),
+  });
+}
+
+/** "Can wait — FleetPal issue" (D-RW56): the road worker's proposed FleetPal issues waiting for a person. */
+export function useRepairCanWaitQuery() {
+  return useQuery({
+    queryKey: [...REPAIR_WORK_ORDERS_KEY, "can-wait"] as const,
+    queryFn: async () => (await read(apiFetch<RepairCanWaitListResponse>(`${BASE}/can-wait`), "Could not load the FleetPal issues waiting for approval.")).issues,
+  });
+}
+
+/** Approve one at the case's version the screen showed; a 409 reloads the list like every other write here. */
+export function useApproveCanWaitIssue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { breakdownId: string; version: number }) =>
+      read(apiFetch<{ id: string; version: number }>(`${BASE}/can-wait/${v.breakdownId}/approve`, { method: "POST", body: { version: v.version } }), "Could not approve the FleetPal issue."),
+    onSettled: () => void qc.invalidateQueries({ queryKey: REPAIR_WORK_ORDERS_KEY }),
+  });
+}
+
+/**
+ * A job line's component picker (W#6): FleetPal's VMRS components by the words typed, through lane F's
+ * `GET /api/maintenance/fleetpal/components` (PR 3275). Asked of FleetPal on every search and never stored (D-FP8).
+ */
+export function useFleetpalComponentSearch(q: Ref<string>) {
+  return useQuery({
+    queryKey: ["maintenance", "fleetpal-components", q] as const,
+    enabled: computed(() => q.value.trim().length >= 2),
+    queryFn: async () =>
+      read(apiFetch<FleetpalComponentSearchResponse>(`/api/maintenance/fleetpal/components?q=${encodeURIComponent(q.value.trim())}`), "Could not search FleetPal's parts."),
   });
 }

@@ -227,9 +227,11 @@ function factsOf(
   const out: CandidateFact[] = [];
   const release = input.overture?.asOf ?? null;
   for (const s of shops) {
-    out.push({ fact: "exists", value: true, source: s.fleetpalLocationId ? "fleetpal" : "staff", asOf: s.updatedAt });
+    // An adopted open-map place (0763) exists because Overture lists it, not because staff said so.
+    const existsFrom = s.fleetpalLocationId ? "fleetpal" : s.locationSource === "overture_place" ? "overture" : "staff";
+    out.push({ fact: "exists", value: true, source: existsFrom, asOf: s.updatedAt });
     if (s.precision && s.locationSource) {
-      out.push({ fact: "location", value: s.precision, source: s.locationSource as CandidateFact["source"], asOf: s.locatedAt });
+      out.push({ fact: "location", value: s.precision, source: s.locationSource, asOf: s.locatedAt });
     }
     if (s.fleetpalArchivedAt) out.push({ fact: "fleetpal_archived", value: true, source: "fleetpal", asOf: s.fleetpalArchivedAt });
   }

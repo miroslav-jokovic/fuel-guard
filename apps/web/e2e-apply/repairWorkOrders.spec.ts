@@ -78,7 +78,7 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       await noSideways(page);
     });
 
-    test("Needs details: an unfinished draft names what is missing, and Edit picks a FleetPal shop (audit W#7)", async ({ page }) => {
+    test("Needs details: an unfinished draft names what is missing, and Edit picks a FleetPal shop and each repair's part (audit W#7, W#6)", async ({ page }) => {
       const stub = await stubRepairWorkOrders(page);
       await page.goto("/shop/work-orders");
       const needs = page.getByRole("region", { name: "Needs details" });
@@ -104,12 +104,23 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       await page.getByRole("option", { name: /Interstate Tire 22/ }).click();
       await drawer.getByLabel("Estimate").fill("520");
       await shot(page, `${name}-store-picker`);
+      // W#6: the part each repair is filed under, from FleetPal's live search; the line keeps the id alone (D-FP8).
+      await drawer.getByLabel("Part for repair 1").fill("brake chamber");
+      await page.getByRole("option", { name: "013-001-006 · Chamber, brake, spring" }).click();
+      await expect(drawer.getByLabel("Part for repair 1")).toHaveValue(/Chamber, brake, spring/);
+      await shot(page, `${name}-part-picker`);
       await drawer.getByRole("button", { name: "Save" }).click();
       await expect.poll(() => stub.calls).toEqual([
         {
           method: "PATCH",
           path: "/api/maintenance/repair-work-orders/10000000-0000-4000-8000-000000000004",
-          body: expect.objectContaining({ version: 1, workPlace: "vendor", fleetpalVendorLocationId: "loc-3", estimate: 520 }),
+          body: expect.objectContaining({
+            version: 1,
+            workPlace: "vendor",
+            fleetpalVendorLocationId: "loc-3",
+            estimate: 520,
+            jobLines: [expect.objectContaining({ componentFleetpalId: "cmp-13-1-6" }), expect.objectContaining({ componentFleetpalId: "cmp-4" })],
+          }),
         },
       ]);
       await noSideways(page);
@@ -135,6 +146,32 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       await shot(page, `${name}-run-drawer`);
       expect(stub.calls, "read-only: nothing is written").toEqual([]);
+      expect(stub.unstubbed).toEqual([]);
+    });
+
+    test("Can wait — FleetPal issue: the proposed issue opens with its exact words, and Approve sends the case's version (D-RW56)", async ({ page }) => {
+      const stub = await stubRepairWorkOrders(page);
+      await page.goto("/shop/work-orders");
+      const canWait = page.getByRole("region", { name: "Can wait — FleetPal issue" });
+      await expect(canWait.getByRole("listitem")).toHaveCount(1);
+      await expect(canWait).toContainText("Trailer 5322");
+      await expect(canWait).toContainText("Left side marker lamp out");
+      await expect(canWait).toContainText("Low");
+      await noSideways(page);
+      await shot(page, `${name}-can-wait`);
+
+      await canWait.getByRole("button", { name: /Trailer 5322/ }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toContainText("FleetPal issue for Trailer 5322");
+      await expect(drawer).toContainText("fix at the next shop visit");
+      await expect(drawer).toContainText("034-001-002");
+      await expect(page).toHaveURL(/rwi=80000000-0000-4000-8000-000000000001/);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await shot(page, `${name}-can-wait-drawer`);
+      await drawer.getByRole("button", { name: "Approve" }).click();
+      await expect.poll(() => stub.calls).toEqual([
+        { method: "POST", path: "/api/maintenance/repair-work-orders/can-wait/80000000-0000-4000-8000-000000000001/approve", body: { version: 5 } },
+      ]);
       expect(stub.unstubbed).toEqual([]);
     });
 
@@ -168,9 +205,10 @@ for (const [name, viewport] of [["desk", { width: 1440, height: 900 }], ["phone"
 }
 
 test("with nothing waiting, the page reads as it did: no section", async ({ page }) => {
-  const stub = await stubRepairWorkOrders(page, { orders: [] });
+  const stub = await stubRepairWorkOrders(page, { orders: [], issues: [] });
   await page.goto("/shop/work-orders");
   await expect(page.getByText("PM service A, oil and filters")).toBeVisible();
   await expect(page.getByRole("region", { name: "Waiting for approval" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Can wait — FleetPal issue" })).toHaveCount(0);
   expect(stub.unstubbed).toEqual([]);
 });

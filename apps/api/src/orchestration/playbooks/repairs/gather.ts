@@ -8,6 +8,7 @@
 //                                  left the pickup)
 //   the shop's record              fleetpal `readUnitShopRecord` (open orders, open defects, PM)
 //   repairs in 90 days             fleetpal `readWorkOrdersOnUnits` + `readComponentCodes` (VMRS)
+//   shops near the unit            repair search `findRepairShops` (RS6, RW-R4; `shopsGather.ts`)
 // Every reader is org-scoped (the API reads with the service role, which bypasses RLS); the recorder test proves it.
 //
 // ── WHAT IT CANNOT READ, NAMED (D-RW12, the brief's "assumption-free") ────────────────────────────────────────────
@@ -19,13 +20,15 @@
 //   orders with `codesKnown: false`, and the tool says so.
 // • A source that throws is that tool's "not known", never the turn's failure: one dead feed must not blind the rest.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts } from "@silvicom/shared";
+import type { BreakdownDetail, DispatchBoardHos, RepairsCodeFact, RepairsFacts, RepairsShopsFact } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
-import { readComponentCodes, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
+import { readComponentCodes, readComponentSearch, readUnitShopRecord, readWorkOrdersOnUnits } from "../../../modules/fleetpal/index.js";
 import { readLoadForRoute, readTrailersOnLoads, readTruckLoadPlans } from "../../../modules/loads/index.js";
-import { readBreakdown } from "../../../modules/roadrepair/index.js";
+import { readBreakdown, type ShopSearchInput, type ShopSearchResult } from "../../../modules/roadrepair/index.js";
 import { readFleetIdentities } from "../../../modules/roster/index.js";
 import { readDriverHosClock, readVehiclePositions } from "../../../modules/samsara/index.js";
+import { findRepairShops } from "../../repairShopSearch.js";
+import { shopSearchInputOf, shopsFactOf } from "./shopsGather.js";
 
 /** How far back the repair history is read: the longest window the tool counts (`REPAIRS_HISTORY_DAYS`). */
 const HISTORY_MS = 90 * 86_400_000;
@@ -41,6 +44,45 @@ export interface RepairsGatherDeps {
   readLoad(orgId: string, vehicleId: string): Promise<Extract<RepairsFacts["load"], { ref: string | null }> | null>;
   readShop(orgId: string, unit: RepairsFacts["unit"], odometerMiles: number | null, now: Date): Promise<RepairsFacts["shop"]>;
   readRepairs(orgId: string, unit: RepairsFacts["unit"], now: Date): Promise<RepairsFacts["repairs"]>;
+  /** RW-R3b: FleetPal's components matching `text`, live (lane F's `readComponentSearch`); null = no FleetPal key. */
+  searchComponents(orgId: string, text: string): Promise<Array<{ id: string; code: string; description: string }> | null>;
+  /** RW-R4: repair search's ranked shops (RS6, `orchestration/repairShopSearch.ts`), asked per `shopsGather.ts`. */
+  searchShops(orgId: string, input: ShopSearchInput): Promise<ShopSearchResult>;
+}
+
+/** How many of the case's own phrases are searched, and how many components are offered in all (FleetPal pages 25). */
+const COMPONENT_QUERIES_MAX = 3;
+const COMPONENT_CHOICES_MAX = 25;
+const COMPONENT_QUERY_MAX_CHARS = 80;
+
+/**
+ * RW-R3b: what FleetPal's component search is asked with — the case's OWN words, never the model's: each DVIR
+ * defect's text, each standard fault code's description (a maker-specific code has none to search with), and "tire"
+ * for a tire hand-off. Newest signal first, at most three phrases.
+ */
+export function componentQueries(c: BreakdownDetail): string[] {
+  const out: string[] = [];
+  for (const e of [...c.events].reverse()) {
+    if (e.kind !== "opened" && e.kind !== "signal") continue;
+    const facts = (e.payload as { signal?: { facts?: Record<string, unknown> } }).signal?.facts ?? {};
+    if (typeof facts.defect === "string") out.push(facts.defect);
+    for (const code of Array.isArray(facts.codes) ? (facts.codes as RepairsCodeFact[]) : []) if (!code.makerSpecific && code.description) out.push(code.description);
+    if (typeof facts.kind === "string" && facts.kind.includes("tire")) out.push("tire");
+  }
+  const clean = out.map((q) => q.trim().replace(/\s+/g, " ").slice(0, COMPONENT_QUERY_MAX_CHARS)).filter((q) => q.length >= 2);
+  return [...new Set(clean)].slice(0, COMPONENT_QUERIES_MAX);
+}
+
+async function readComponents(d: RepairsGatherDeps, orgId: string, c: BreakdownDetail): Promise<NonNullable<RepairsFacts["components"]>> {
+  const searched = componentQueries(c);
+  if (searched.length === 0) return { unknownWhy: "the case carries no words to search FleetPal's components with (a maker-specific code needs a scan first)" };
+  const choices = new Map<string, { id: string; code: string; description: string }>();
+  for (const q of searched) {
+    const found = await d.searchComponents(orgId, q);
+    if (found === null) return { unknownWhy: "this company has no FleetPal key switched on, so FleetPal's components cannot be searched" };
+    for (const x of found) if (choices.size < COMPONENT_CHOICES_MAX && !choices.has(x.id)) choices.set(x.id, { id: x.id, code: x.code, description: x.description });
+  }
+  return { searched, choices: [...choices.values()] };
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -104,7 +146,12 @@ export async function gatherRepairsFacts(d: RepairsGatherDeps, orgId: string, br
     orUnknown("shop record", () => d.readShop(orgId, unit, truck?.odometerMiles ?? null, now)),
     orUnknown("repair history", () => d.readRepairs(orgId, unit, now)),
   ]);
-  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs };
+  const components = await orUnknown("FleetPal component search", () => readComponents(d, orgId, c));
+  // After the reads above: the search needs this turn's position and load (`shopsGather.ts`).
+  const asked = shopSearchInputOf(c, unit, position, load, now);
+  const shops: RepairsShopsFact =
+    "unknownWhy" in asked ? asked : await orUnknown("shop search", async () => shopsFactOf(await d.searchShops(orgId, asked.input), asked.chipFrom));
+  return { gatheredAt: now.toISOString(), unit, codes: codesOf(c), position, hos, load, shop, repairs, components, shops };
 }
 
 /** The real readers. `env` is for FleetPal's live VMRS codes (`readComponentCodes`). */
@@ -143,6 +190,9 @@ export function repairsGatherReaders(admin: SupabaseClient, env: Env): RepairsGa
         odometerMiles: r.pm.odometerMiles,
       };
     },
+    // RW-R3b: lane F's live search with the org's own key, one attempt on a short deadline (never stored, D-FP8).
+    searchComponents: (orgId, text) => readComponentSearch(admin, env, orgId, text),
+    searchShops: (orgId, input) => findRepairShops(admin, env, orgId, input),
     readRepairs: async (orgId, unit, now) => {
       const ids = unit.kind === "truck" ? { vehicleIds: [unit.id], trailerIds: [] } : { vehicleIds: [], trailerIds: [unit.id] };
       const wo = await readWorkOrdersOnUnits(admin, orgId, ids, new Date(now.getTime() - HISTORY_MS).toISOString(), now.toISOString());

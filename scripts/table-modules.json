@@ -4286,10 +4286,21 @@
       "layer": "core",
       "lifecycle": {
         "growth": "time",
-        "retention_days": null,
+        "retention_days": 30,
         "partition": null,
         "budget_rows_per_day": 50,
-        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. No retention rule: RW-M2's mover deletes each row the minute intake has it; a row older than that is a stuck mover, which a timed purge would hide by losing the bill."
+        "why": "new in 0738 (RW-M1, Q-RW14 (a)): one row per PDF or image attachment of a repair_bills mailbox's new mail, on its way to document intake. About 400 outside bills in FleetPal's whole history (REPAIR-WORKER-PLAN §1.1); budgeted 50 a day. The mover deletes each row the minute intake has it. 30 days (lane M step (4), MAIN Q2 2026-12-09): a row that old is a bill with the worker off, or one given up on (0771) and listed on Mail reading for a person; the purge is the retention job's audited delete, and the file stays in Outlook."
+      }
+    },
+    "mail_attachment_timeouts": {
+      "module": "broker-mail",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": 30,
+        "partition": null,
+        "budget_rows_per_day": 5,
+        "why": "new in 0771 (lane M, MAIN Q2): one row per repair-bill attachment whose store timed out at the mail gateway, counted per Graph attachment id; the third timeout skips the file. Expected near zero (a 25 MB file storing in under 15 s is the normal case); budgeted 5 a day. 30 days after the last try, purged with the inbox's rows by the retention job (lane M step (4)); until then a skipped file is the record that a bill was not read."
       }
     },
     "repair_bill_mails": {
@@ -4378,6 +4389,17 @@
         "partition": null,
         "budget_rows_per_day": 400,
         "why": "new in 0648 (2026-11-24, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §8-§9): one row per quiz taken (~1.5 per film per driver); the completion record, append-only once submitted, never pruned (RETENTION_FORBIDDEN). Budgeted 400 a day."
+      }
+    },
+    "training_held_texts": {
+      "module": "training",
+      "layer": "core",
+      "lifecycle": {
+        "growth": "time",
+        "retention_days": null,
+        "partition": null,
+        "budget_rows_per_day": 50,
+        "why": "new in 0769 (2026-12-10, SAFETY-VIDEOS-AND-QUIZZES-ANALYSIS §12, D-TR21): at most one row per training send made outside texting hours, so never more than training_assignments' own 50 a day. Small (no link, no body); kept as the record of when a held text went or why it did not."
       }
     },
     "training_practices": {

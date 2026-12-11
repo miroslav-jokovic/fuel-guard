@@ -12,6 +12,7 @@ import {
 import { AppBadge, AppButton, useTouchTargets } from "@silvicom/ui";
 import { phoneDialString, formatPhone } from "@/lib/format";
 import { useToastStore } from "@/stores/toast";
+import FollowUpBills from "./FollowUpBills.vue";
 import FollowUpCase from "./FollowUpCase.vue";
 import FollowUpTruckCodes from "./FollowUpTruckCodes.vue";
 import FollowUpWarnings from "./FollowUpWarnings.vue";
@@ -113,6 +114,8 @@ const touch = useTouchTargets();
     <FollowUpTruckCodes v-if="followUpHasTruckCodes(line)" :follow-up-id="line.id" />
 
     <FollowUpCase :detail="detail" />
+
+    <FollowUpBills :follow-up-id="line.id" :bills="detail.bills ?? []" />
 
     <section v-if="detail.history.length" aria-labelledby="fu-before" data-test="history-on-unit">
       <h3 id="fu-before" class="text-sm font-semibold text-ink">The same problem before</h3>

@@ -21,11 +21,12 @@ import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingW
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 import { readRepairWorkOrderState } from "../modules/maintenance/index.js";
-import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, draftRepairWorkOrderAction } from "@silvicom/shared";
-import { fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
-import { fleetpalWriteDeps } from "./fleetpalWritePorts.js";
+import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, chooseBreakdownShopAction, draftRepairWorkOrderAction, proposeBreakdownIssueAction } from "@silvicom/shared";
+import { fleetpalIssueExecutor, fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
+import { fleetpalIssueDeps, fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
+import { chooseBreakdownShopExecutor, proposeBreakdownIssueExecutor, repairsRuntimeFor } from "./playbooks/repairs/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
 
@@ -53,6 +54,11 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
     // RW-B4 + RW-B4w (D-RW48): a repair bill from the bills mailbox, read, matched and handed to a person. Its runs are
     // started by `repairSweeps.ts`; Shadow by default. Its one action is `followups.open_case`, registered above.
     repairBillsRuntime(repairBillsDeps(admin)) as AnyPlaybookRuntime,
+    // RW-R3 (MAIN, 2026-12-11): the road worker, over a unit's breakdown case. Its runs are started by the warning
+    // desk's pass, only for an org with `roadrepair` on (D-RW18); with no settings row it is in Shadow, so it records
+    // what it would tell the driver or hand off. No worker yet: the code rule alone until the labelled replay's
+    // recordings exist (D-RW13) — then `repairsRuntimeFor(admin, env, true)`.
+    repairsRuntimeFor(admin, env) as AnyPlaybookRuntime,
   ];
 }
 
@@ -64,8 +70,17 @@ export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecuto
     "messaging.notify_driver": notifyDriverExecutorFor(env), // lane M (D-ORC65, D-ORC110): app + text together; Shadow asks its doors by precheck
     "messaging.call_driver": callDriverExecutor(env), // ORC-V1 (lane V, D-ORC75): Shadow only — it rings the office test phone
     // RW-F1w (D-RW51): lane F's one declared FleetPal action. The other `fleetpal.*` executors stay unregistered until
-    // their actions are in ACTION_REGISTRY; `fleetpal.create_issue` waits for D-RW55's rework onto the breakdown case.
+    // their actions are in ACTION_REGISTRY.
     [FLEETPAL_OPEN_WORK_ORDER_ACTION]: fleetpalWriteExecutors(fleetpalWriteDeps(admin, env))[FLEETPAL_OPEN_WORK_ORDER_ACTION],
+    // D-RW55 (lane R's R#6 reader b, PR 3291): an approved "can wait" case files its FleetPal issue. No playbook
+    // declares it yet (RW-R3b's propose side does), so nothing calls it; Shadow only ever asks its precheck.
+    "fleetpal.create_issue": fleetpalIssueExecutor(fleetpalIssueDeps(admin, env)),
+    // RW-R3b (lane R, D-RW55): the road worker proposes a "can wait" case's FleetPal issue; a person approves it before
+    // `fleetpal.create_issue` writes anything. The proposal is an event on our own case (0753).
+    [proposeBreakdownIssueAction.key]: proposeBreakdownIssueExecutor(admin),
+    // RW-R4 (lane R, D-RW77): on shop_now the road worker chooses a shop from repair search's list (0772's policy door);
+    // the 360 draft beside it is lane W's executor below, and the driver waits for a person's approval (D-RW78).
+    [chooseBreakdownShopAction.key]: chooseBreakdownShopExecutor(admin),
     // D-RW50 (lane W, PR 3180): a worker drafts a 360 order that itself waits for a person's approval.
     [draftRepairWorkOrderAction.key]: draftRepairWorkOrderExecutor(admin),
     // D-RW53 (lane W, PR 3219): a worker puts a shop's bill on an approved 360 order; an over-amount bill sends the

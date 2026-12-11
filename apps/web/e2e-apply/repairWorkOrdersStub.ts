@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { RepairStoreSearchResponse, RepairWorkOrderDto, RepairWorkOrderListResponse, RepairWorkOrderRunResponse, ShopWorkOrderDto } from "@silvicom/shared";
+import type { RepairCanWaitIssueDto, RepairStoreSearchResponse, RepairWorkOrderDto, RepairWorkOrderListResponse, RepairWorkOrderRunResponse, ShopWorkOrderDto } from "@silvicom/shared";
 import { ORIGIN } from "./stubApi";
 
 /**
@@ -124,10 +124,33 @@ const RUN: RepairWorkOrderRunResponse = {
   holdLabels: { awaiting_approval: "Waiting for someone to approve it" },
 } as unknown as RepairWorkOrderRunResponse;
 
+/** "Can wait — FleetPal issue" (D-RW56): one proposed issue on a trailer. */
+const CAN_WAIT: RepairCanWaitIssueDto[] = [
+  {
+    breakdownId: "80000000-0000-4000-8000-000000000001",
+    version: 5,
+    unit: { kind: "trailer", id: "t-5322", number: "5322" },
+    name: "Left side marker lamp out",
+    description: "Driver reports the left side marker lamp is out after the pre-trip. Trailer is loaded and rolling; fix at the next shop visit.",
+    priority: "LOW",
+    component: "034-001-002",
+    proposedAt: "2026-12-10T14:00:00.000Z",
+  },
+];
+
+/** The part picker's answer (W#6): what lane F's `GET /api/maintenance/fleetpal/components?q=` returns for any search. */
+const COMPONENTS = {
+  connected: true,
+  components: [
+    { id: "cmp-13-1-5", code: "013-001-005", description: "Chamber, brake", level: 3 },
+    { id: "cmp-13-1-6", code: "013-001-006", description: "Chamber, brake, spring", level: 3 },
+  ],
+};
+
 export interface RepairCall { method: string; path: string; body: unknown }
 
 /** Signs in and answers every request the Shop page and the shell make. */
-export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWorkOrderDto[] } = {}): Promise<{ calls: RepairCall[]; unstubbed: string[] }> {
+export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWorkOrderDto[]; issues?: RepairCanWaitIssueDto[] } = {}): Promise<{ calls: RepairCall[]; unstubbed: string[] }> {
   const calls: RepairCall[] = [];
   const unstubbed: string[] = [];
   const list: RepairWorkOrderListResponse = { orders: opts.orders ?? WAITING };
@@ -139,15 +162,18 @@ export async function stubRepairWorkOrders(page: Page, opts: { orders?: RepairWo
     if (url.pathname.startsWith("/api/maintenance/repair-work-orders")) {
       if (req.method() !== "GET") {
         calls.push({ method: req.method(), path: url.pathname, body: req.postDataJSON() ?? null });
+        if (url.pathname.includes("/can-wait/")) return route.fulfill({ json: { id: url.pathname.split("/")[5], version: 6 } });
         const id = url.pathname.split("/")[4]!;
         const end = url.pathname.split("/").at(-1);
         const status = end === "approve" ? "approved" : end === "reject" ? "rejected" : end === "cancel" ? "cancelled" : "awaiting_approval";
         return route.fulfill({ json: { id, status, version: 3 } });
       }
+      if (url.pathname.endsWith("/can-wait")) return route.fulfill({ json: { issues: opts.issues ?? CAN_WAIT } });
       if (url.pathname.endsWith("/stores")) return route.fulfill({ json: STORES });
       if (url.pathname.endsWith("/run")) return route.fulfill({ json: RUN });
       return route.fulfill({ json: list });
     }
+    if (url.pathname === "/api/maintenance/fleetpal/components") return route.fulfill({ json: COMPONENTS });
     if (url.pathname === "/api/maintenance/work-orders") return route.fulfill({ json: { data: FLEETPAL_OPEN } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { fullName: "E2E Admin", surfaces: {}, permissions: null } });
     if (url.pathname === "/rest/v1/org_modules") return route.fulfill({ json: ["maintenance", "dispatch"].map((module_key) => ({ module_key, enabled: true, config: {} })) });

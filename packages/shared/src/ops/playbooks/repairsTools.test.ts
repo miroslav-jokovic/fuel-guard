@@ -21,8 +21,8 @@ const read = (key: RepairsReadToolKey, f: RepairsFacts) => REPAIRS_READ_TOOLS.fi
 const texts = (key: RepairsReadToolKey, f: RepairsFacts) => read(key, f).map((x) => x.text);
 
 describe("repairs research tools (RW-R2)", () => {
-  it("lists six tools, each subject-scoped (the model names nothing) with a description of what it does not cover", () => {
-    expect(REPAIRS_READ_TOOLS.map((t) => t.def.key)).toEqual(["fault_codes", "position_now", "hos_left", "the_load", "shop_record", "recent_repairs"]);
+  it("lists eight tools, each subject-scoped (the model names nothing) with a description of what it does not cover", () => {
+    expect(REPAIRS_READ_TOOLS.map((t) => t.def.key)).toEqual(["fault_codes", "position_now", "hos_left", "the_load", "shop_record", "recent_repairs", "fleetpal_components", "nearby_shops"]);
     for (const t of REPAIRS_READ_TOOLS) {
       expect(t.def.input.safeParse({}).success).toBe(true);
       expect(t.def.input.safeParse({ vehicle_id: "x" }).success).toBe(false);
@@ -104,5 +104,18 @@ describe("repairs research tools (RW-R2)", () => {
     expect(facts.find((x) => x.id === "recent_repairs.last_90_days")!.text).toContain("1 order(s) with no VMRS code from FleetPal");
     expect(facts.find((x) => x.id === "recent_repairs.codes_known")).toMatchObject({ value: false });
     expect(read("recent_repairs", base()).find((x) => x.id === "recent_repairs.last_30_days")).toMatchObject({ value: 0, text: "last 30 days: no work orders" });
+  });
+
+  it("RW-R3b: fleetpal_components lists FleetPal's own matches with their ids; none, unknown and not-searched say so", () => {
+    const base = REPAIRS_READ_TOOLS.find((t) => t.def.key === "fleetpal_components")!.read;
+    const at = "2026-12-10T12:00:00.000Z";
+    const f = (components: RepairsFacts["components"]) => ({ gatheredAt: at, components } as unknown as RepairsFacts);
+    const listed = base(f({ searched: ["air leak"], choices: [{ id: "c-1", code: "013-001-001", description: "Air brake hose" }] })).facts;
+    expect(listed.map((x) => x.id)).toEqual(["fleetpal_components.searched", "fleetpal_components.choice0"]);
+    expect(listed[1]!.text).toContain("id c-1");
+    expect(listed[1]!.value).toBe("c-1");
+    expect(base(f({ searched: ["air leak"], choices: [] })).facts[0]!.text).toMatch(/none — FleetPal matched no component/);
+    expect(base(f({ unknownWhy: "FleetPal could not be reached" })).facts[0]!.id).toBe("fleetpal_components.known");
+    expect(base(f(undefined)).facts[0]!.text).toMatch(/not searched this turn/);
   });
 });

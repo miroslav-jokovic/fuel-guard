@@ -7,12 +7,12 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 
 | What a token may do | Routes |
 |---|---:|
-| within its scopes | 609 |
+| within its scopes | 613 |
 | any signed-in token | 46 |
-| full-access only | 354 |
+| full-access only | 355 |
 | refused | 18 |
 | not by token | 95 |
-| **all** | **1122** |
+| **all** | **1127** |
 
 - **within its scopes** — the route asks for sections; a token's Read/Write grid narrows them.
 - **any signed-in token** — no section or role gate in front of the route; the handler may still decide.
@@ -21,7 +21,7 @@ Every `/api` and `/v1` route, the gates in front of it, and what an API token ma
 - **not by token** — public, or authenticated by its own credential.
 - **confirmed action** — also asks for the password step-up; a token passes only with "may perform confirmed actions".
 
-## Role-gated: full-access tokens only (354)
+## Role-gated: full-access tokens only (355)
 
 This list may only shrink (D-API18). Moving a route from a role gate to `requireSection` takes it off the list and opens it to scoped tokens.
 
@@ -132,6 +132,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/maintenance/repair-work-orders/:id/note` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/reject` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/maintenance/repair-work-orders/:id/submit` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| POST | `/api/maintenance/repair-work-orders/can-wait/:breakdownId/approve` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | POST | `/api/me/account/closure-request` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/account/closure-request` | `role[driver]` | full-access only |
 | POST | `/api/me/alerts/breakdowns` | `role[driver]` `module` | full-access only |
@@ -382,7 +383,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | PUT | `/api/surface-access/user` | `role[admin]` `step-up` | full-access only · confirmed action |
 | GET | `/api/surface-access/user/:userId` | `role[admin]` | full-access only |
 
-## Every route (1122)
+## Every route (1127)
 
 | Method | Path | Gates | Token |
 |---|---|---|---|
@@ -568,6 +569,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/follow-ups/` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | POST | `/api/follow-ups/:id/actions` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
+| GET | `/api/follow-ups/:id/bills/:billId/file` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/codes` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/route/:warningId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
 | GET | `/api/follow-ups/:id/video/:eventId` | `anySection(maintenance/view | dispatch/view | safety/view)` | within its scopes |
@@ -773,6 +775,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/maintenance/defects` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal-cleanup` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal-work-orders/:fleetpalId` | `section(maintenance/view)` | within its scopes |
+| GET | `/api/maintenance/fleetpal/components/` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/coverage` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/rollup` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/fleetpal/units` | `section(maintenance/view)` | within its scopes |
@@ -876,6 +879,8 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | POST | `/api/maintenance/repair-work-orders/:id/reject` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | GET | `/api/maintenance/repair-work-orders/:id/run` | `section(maintenance/view)` | within its scopes |
 | POST | `/api/maintenance/repair-work-orders/:id/submit` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
+| GET | `/api/maintenance/repair-work-orders/can-wait` | `section(maintenance/view)` | within its scopes |
+| POST | `/api/maintenance/repair-work-orders/can-wait/:breakdownId/approve` | `section(maintenance/view)` `permission(maintenance.approve_work_orders)` | full-access only |
 | GET | `/api/maintenance/repair-work-orders/stores` | `section(maintenance/view)` | within its scopes |
 | GET | `/api/maintenance/scanners/` | `section(maintenance/view)` | within its scopes |
 | POST | `/api/maintenance/scanners/` | `section(maintenance/manage)` | within its scopes |
@@ -1345,6 +1350,7 @@ This list may only shrink (D-API18). Moving a route from a role gate to `require
 | GET | `/api/recruitment/wording` | `section(recruitment/view)` | within its scopes |
 | POST | `/api/recruitment/wording` | `section(settings/manage)` | within its scopes |
 | POST | `/api/repair-shops/:id/claims` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
+| POST | `/api/repair-shops/adopt` | `module` `anySection(dispatch/manage | maintenance/manage)` | within its scopes |
 | GET | `/api/reports/anomalies.csv` | `section(settings/view)` | within its scopes |
 | GET | `/api/reports/detection-metrics` | `section(settings/view)` | within its scopes |
 | POST | `/api/reports/digest` | `section(settings/view)` `section(settings/manage)` | within its scopes |

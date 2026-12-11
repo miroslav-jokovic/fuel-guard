@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { notifyDriverAction } from "../../driverMessagingContract.js";
+import { proposeBreakdownIssueAction } from "../../roadRepair/proposeIssueAction.js";
+import { chooseBreakdownShopAction } from "../../roadRepair/chooseShopAction.js";
+import { draftRepairWorkOrderAction } from "../../repairWorkOrderDraftAction.js";
 import { opsDataBlock, type OpsFact, type OpsReadToolDef, type OpsReadToolResult, type OpsWorkerCard } from "../worker.js";
 import { REPAIRS_HAND_OFF_ACTION, REPAIRS_LEGIT_OUTCOMES, repairsPlaybook, type RepairsHold, type RepairsRunFacts } from "./repairs.js";
 import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
@@ -9,11 +12,10 @@ import { REPAIRS_READ_TOOLS } from "./repairsTools.js";
  * `repairs` playbook. The model reads the case and the six research tools (RW-R2, D-RW12), may message the driver,
  * and ends with one `decide` that carries the outcome (`repairs.ts` says how).
  *
- * ── WHAT IS NOT ON THE CARD YET, AND WHY ────────────────────────────────────────────────────────────────────
- * `fleetpal.create_issue` — the "can wait" record in FleetPal (D-RW36) — is not in `ACTION_REGISTRY` (RW-F1 registered
- * only `fleetpal.open_work_order`, PR 3174), and the runner fails an action missing there before it reads the mode
- * (`runner.ts` `actOne`). A breakdown case also has no approval record for its `record_approval` to prove (D-RW41).
- * Both wait on MAIN's ruling (RW-R3 step log); the card gains the action, and its version, when they land.
+ * ── `can_wait`'s FLEETPAL RECORD (RW-R3b) ─────────────────────────────────────────────────────────────────────
+ * The worker proposes the issue (`roadrepair.propose_issue`, 0753) and a person approves it on the office's screen;
+ * lane F's `fleetpal.create_issue` then writes the approved words to FleetPal. The component is one FleetPal listed
+ * for this case this turn (`fleetpal_components`), or there is no proposal and a person decides.
  */
 
 const CASE_DESCRIPTION =
@@ -67,11 +69,12 @@ export const repairsWorkerCard: OpsWorkerCard<RepairsRunFacts, RepairsHold> = {
   ...repairsPlaybook,
   goal: "Every breakdown case gets its right next step — it can wait for the shop, it needs a shop now, it needs a tow, or it is not a repair — decided on facts read this turn, with what is not known said, never guessed.",
   prompt: REPAIRS_WORKER_PROMPT,
-  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION] },
+  tools: { read: REPAIRS_WORKER_READ_TOOLS.map((t) => t.def.key), action: [notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, proposeBreakdownIssueAction.key, chooseBreakdownShopAction.key, draftRepairWorkOrderAction.key] },
   // A repair call weighs codes, history, load and hours together; it is the plan's one judgement AI makes (D-RW3 (3)).
   effort: "high",
-  // Every read tool once, one message, and one hand-off.
-  maxToolCalls: REPAIRS_WORKER_READ_TOOLS.length + 2,
+  // Every read tool once, one message, and either one `can_wait` proposal (RW-R3b) or `shop_now`'s choice, draft and
+  // hand-off (RW-R4) — the larger is three.
+  maxToolCalls: REPAIRS_WORKER_READ_TOOLS.length + 4,
   // Only a `waiting` is clamped here; a repair decision normally ends the run (legit or escalate).
   recheckMin: { min: 15, max: 120 },
   legitReasons: REPAIRS_LEGIT_OUTCOMES,
