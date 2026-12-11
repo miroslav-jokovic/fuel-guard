@@ -39,6 +39,7 @@ import {
   useSubmitRepairWorkOrder,
 } from "@/features/maintenance/useRepairWorkOrders";
 import RepairStorePicker from "@/features/maintenance/RepairStorePicker.vue";
+import RepairComponentPicker from "@/features/maintenance/RepairComponentPicker.vue";
 import {
   REPAIR_CLASS_WORDS,
   REPAIR_PRIORITY_WORDS,
@@ -63,14 +64,14 @@ import {
  * ── EDIT IS WHERE, THE LINES AND THE ESTIMATE ─────────────────────────────────────────────────────────
  * An approver corrects what the worker read: where the work is done (our shop, or a FleetPal repair shop searched
  * through `RepairStorePicker`, W#7), a line's words or amount, a line that should not be there, the estimate. A
- * line's VMRS component is kept as drafted: choosing one needs FleetPal's catalogue, searched live and never stored
- * (D-FP8), and that search is lane F's `searchComponents`, not built yet (MAIN's answer Q6, 2026-12-10).
+ * line's VMRS component is chosen in `RepairComponentPicker` (W#6, board orders-v 13): FleetPal's catalogue, searched
+ * live through lane F's route and never stored (D-FP8).
  *
  * ── A DRAFT IS FINISHED HERE TOO (audit W#7, "Needs details") ──────────────────────────────────────────
  * A worker drafts with `submit: true` when its order is whole, so a draft left as a draft lacks something 0737
  * checks (`repairWorkOrderGaps`). Its drawer names what, offers Edit, and "Send for approval" once nothing is
- * missing; otherwise Cancel (the reason is optional, 0737) or a Note. When only a part is missing the callout says
- * plainly that 360 cannot choose one yet, rather than leaving an approver to find that out from a refusal.
+ * missing; otherwise Cancel (the reason is optional, 0737) or a Note. When only a part is missing the callout points
+ * at Edit, where each repair's part is picked.
  *
  * ── FLEETPAL'S THREE FIELDS ARE THE APPROVER'S TO CONFIRM (D-RW33, 0742) ───────────────────────────────
  * Priority, repair class and when the work began: FleetPal will not open a work order without them, and 0742
@@ -265,7 +266,7 @@ async function onSave() {
 
       <AppCallout v-if="isDraft && gaps.length > 0" tone="info">
         To send it for approval, it still needs {{ repairGapWords(gaps) }}.
-        <template v-if="onlyParts"> 360 cannot choose a repair's part yet, so this draft waits for that. Cancel it if nobody will carry it on.</template>
+        <template v-if="onlyParts"> Pick each repair's part in Edit.</template>
       </AppCallout>
 
       <AppCallout v-else-if="canApprove && mode === 'review' && missing.length > 0" tone="info">
@@ -298,7 +299,7 @@ async function onSave() {
           </FormField>
         </div>
         <h3 id="rwo-edit-heading" class="mt-6 text-sm font-semibold text-ink">Repairs</h3>
-        <p class="mt-1 text-sm text-ink-muted">Correct what was read. Each repair keeps the part of the truck it was filed under.</p>
+        <p class="mt-1 text-sm text-ink-muted">Correct what was read, and pick the part each repair is filed under in FleetPal.</p>
         <div class="mt-4 space-y-4">
           <div v-for="(l, i) in draft.lines" :key="i" class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
             <FormField v-slot="{ id }" :label="`Repair ${i + 1}`">
@@ -308,6 +309,9 @@ async function onSave() {
               <AppInput :id="id" v-model="l.amount" inputmode="decimal" />
             </FormField>
             <AppButton variant="ghost" :disabled="draft.lines.length === 1" @click="draft.lines.splice(i, 1)">Remove</AppButton>
+            <FormField v-slot="{ id }" class="sm:col-span-3" :label="`Part for repair ${i + 1}`">
+              <RepairComponentPicker :id="id" v-model="l.componentFleetpalId" />
+            </FormField>
           </div>
           <FormField v-slot="{ id }" label="Estimate" hint="The whole order, in dollars.">
             <AppInput :id="id" v-model="draft.estimate" inputmode="decimal" />
