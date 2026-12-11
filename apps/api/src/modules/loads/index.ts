@@ -65,3 +65,5 @@ export { applyMirroredLoads, readMirroredLinks, type MirroredLinks, type Mirrore
 export { sendLoadToDriver } from "./sendLoad.js"; // Send, with its audit: the board and POST /v1/loads/{id}/dispatch
 // INTEGRATION-API-PLAN API-4b / API-5w: GET /v1/loads, /v1/load-stops, /v1/load-dispatches
 export { getLoadDispatchV1, getLoadStopV1, getLoadV1, listLoadDispatchesV1, listLoadStopsV1, listLoadsV1 } from "./v1Loads.js";
+// DISPATCH-WORKERS-PLAN DSW-R0 (D-DSW73): the kinds the `dispatch` lane alone claims (queue/dispatchLane.ts).
+export { DISPATCH_JOB_KINDS, isDispatchKind } from "./dispatchWorkers/flow/dispatchJobKinds.js";

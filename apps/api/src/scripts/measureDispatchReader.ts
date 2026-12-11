@@ -132,7 +132,7 @@ async function paintChild() {
     drawMs: Math.round(performance.now() - t0),
     maxRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
   });
-  process.disconnect();
+  process.disconnect?.();
 }
 
 async function child(bytes: Buffer) {

@@ -29,11 +29,16 @@
  *                 production it rides on the api containers beside `egress` (`infra/server/*.env`
  *                 `API_LANES`). A lane no process holds reads `missing` on /api/version, so the lane and
  *                 the hosts' lane lists ship in one commit.
+ *   · `dispatch` — the dispatch workers' jobs (DISPATCH-WORKERS-PLAN D-DSW73, DSW-R0): a claim loop over the
+ *                 kinds in `modules/loads/dispatchWorkers/flow/dispatchJobKinds.ts`, in its own container
+ *                 (`worker-dispatch`) with its own memory limit, so a document read cannot crash the worker
+ *                 that holds every other scheduler. Both servers run it (`DISPATCH_LANE` in
+ *                 `infra/server/*.env`), so it ships with compose.yml in one commit for the same reason.
  *
- * A single-service deploy (local, tests, or before the worker exists) runs both lanes in one process,
+ * A single-service deploy (local, tests, or before the worker exists) runs every lane in one process,
  * exactly as before — `SCHEDULER_LANES` defaults to every lane.
  */
-export const SCHEDULER_LANES = ["egress", "general", "mail"] as const;
+export const SCHEDULER_LANES = ["egress", "general", "mail", "dispatch"] as const;
 export type SchedulerLane = (typeof SCHEDULER_LANES)[number];
 
 export function isSchedulerLane(value: string): value is SchedulerLane {

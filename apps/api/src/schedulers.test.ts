@@ -41,6 +41,13 @@ describe("the scheduler lanes partition every scheduler", () => {
   });
 });
 
+describe("the dispatch lane (DSW-R0, D-DSW73)", () => {
+  it("holds the dispatch workers' claim loop and nothing else", () => {
+    // Its container is limited for a document read (D-DSW116); anything else there would share that limit.
+    expect(schedulersInLane("dispatch").map((s) => s.name)).toEqual(["dispatch-claim"]);
+  });
+});
+
 describe("SCHEDULER_LANES", () => {
   it("defaults to every lane — the single-service deploy runs exactly what it ran before", () => {
     expect(parseSchedulerLanes(undefined)).toEqual([...SCHEDULER_LANES]);
@@ -76,6 +83,7 @@ describe("a lane's health, from its lease row (D-RLY3)", () => {
       { lane: "egress", state: "held", secondsSinceRenewal: 10 },
       { lane: "general", state: "handover", secondsSinceRenewal: 80 },
       { lane: "mail", state: "held", secondsSinceRenewal: 5 },
+      { lane: "dispatch", state: "missing", secondsSinceRenewal: null },
     ]);
     const later = toLaneHealth([{ lane: "general", renewed_at: iso(-200), expires_at: iso(-HANDOVER_GRACE_S - 1) }], NOW);
     expect(later.find((l) => l.lane === "general")!.state).toBe("stale");
@@ -83,7 +91,13 @@ describe("a lane's health, from its lease row (D-RLY3)", () => {
 
   it("names a lane no process has ever held as missing, and a failed read as unknown", () => {
     // Every lane in SCHEDULER_LANES, `mail` (BROKER-MAIL-READER-PLAN P3) included: a lane nobody runs is reported, not ignored.
-    expect(toLaneHealth([], NOW).map((l) => [l.lane, l.state])).toEqual([["egress", "missing"], ["general", "missing"], ["mail", "missing"]]);
-    expect(toLaneHealth(null, NOW).map((l) => l.state)).toEqual(["unknown", "unknown", "unknown"]);
+    // `dispatch` (DSW-R0) too: the lane ships with its container, so a deploy without it is an alarm.
+    expect(toLaneHealth([], NOW).map((l) => [l.lane, l.state])).toEqual([
+      ["egress", "missing"],
+      ["general", "missing"],
+      ["mail", "missing"],
+      ["dispatch", "missing"],
+    ]);
+    expect(toLaneHealth(null, NOW).map((l) => l.state)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
   });
 });

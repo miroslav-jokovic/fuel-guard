@@ -7,6 +7,8 @@ import { exitOnLostLease } from "./lib/schedulerLeaseExit.js";
 import type { LaneLease } from "./lib/schedulerLease.js";
 import { getSupabaseAdmin } from "./lib/supabaseAdmin.js";
 import { registerAllHandlers } from "./queue/handlers/index.js";
+import { registeredKinds } from "./queue/registry.js";
+import { isDispatchKind } from "./modules/loads/index.js";
 import { warmDocumentReadOcr } from "./queue/handlers/documentRead.js";
 import { startQueueWorker } from "./queue/worker.js";
 import { startQueueMetricsLogger } from "./queue/metrics.js";
@@ -134,7 +136,10 @@ if (
   env.SUPABASE_SERVICE_ROLE_KEY
 ) {
   registerAllHandlers();
-  startQueueWorker(getSupabaseAdmin(env), env, { kindCaps: KIND_CAPS });
+  // Every registered kind but the dispatch lane's (DSW-R0, D-DSW73): those are claimed by the lane's own
+  // loop in its own container and memory limit (queue/dispatchLane.ts), never by a general consumer.
+  const kinds = registeredKinds().filter((k) => !isDispatchKind(k));
+  startQueueWorker(getSupabaseAdmin(env), env, { kinds, kindCaps: KIND_CAPS });
   console.log("[Silvicom 360 worker] queue consumer started (JOB_EXECUTION_MODE=queue)");
   // This consumer runs `document_read`: its OCR models load now, not during the first read (TC0.3).
   void warmDocumentReadOcr(env);

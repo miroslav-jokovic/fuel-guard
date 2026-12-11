@@ -166,7 +166,9 @@ function laneWhat(problem) {
       ? "the EFS feeds and the fuel-card sync (normally on @fleetguard/api)"
       : lane === "general"
         ? "Samsara, scoring, digests, reconciles and sweeps (normally on the worker service)"
-        : `the "${lane}" scheduler lane`;
+        : lane === "dispatch"
+          ? "the dispatch workers' jobs (normally on the worker-dispatch container, DSW-R0)"
+          : `the "${lane}" scheduler lane`;
   if (state === "missing") return `No process has ever run ${work}. A deploy is missing it or SCHEDULER_LANES leaves it out.`;
   if (state === "unknown") return `The API could not read who is running ${work} — the database may be unreachable.`;
   return `Nothing has run ${work} for over two minutes — the process that holds it has stopped or cannot renew its lease.`;
