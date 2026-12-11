@@ -17,6 +17,9 @@ export { assistantFleetNow, fleetNowCapability, FLEET_NOW_STATES, MAX_FLEET_NOW_
 export { startBoardEtaRecorder } from "./boardEtaRecorder.js";
 export { startHomeTimeScheduler, runHomeTimeOnce } from "./homeTimeAlerts.js";
 export { readLiveMapBoard, FLEET_WIDE_SCOPE_REASON } from "./liveMapBoard.js";
+// The board's rows alone, for the dispatch workers' truck research (RES-1, RES-6, RES-7; D-DSW86): one composition, so a
+// worker and a dispatcher read one answer about each truck.
+export { readBoardRows } from "./dispatchBoard.js";
 export { readLiveMapBoardCached, BOARD_CACHE_TTL_MS } from "./liveMapBoardCache.js";
 export { readDriverDispatch } from "./driverDispatch.js";
 // One load's status off the board's own rows, for a broker-mail reply draft (BROKER-MAIL-READER-PLAN D-BMR11).
