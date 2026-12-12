@@ -16,7 +16,9 @@ import {
   useToast,
 } from '@/components';
 import { DrivingLock } from '@/features/motion/DrivingLock';
-import { canMoveValue, unitChoices, type CanMove } from '@/features/breakdown/breakdownModel';
+import { breakdownTextLine, canMoveValue, unitChoices, type CanMove } from '@/features/breakdown/breakdownModel';
+import { phoneWords } from '@/features/calls/callLinesModel';
+import { useBreakdownTextLine } from '@/session/useBreakdownTextLine';
 import { useBreakdownUnits, useReportBreakdown } from '@/features/breakdown/useBreakdown';
 import { useModules } from '@/session/useModules';
 import { haptics } from '@/lib/haptics';
@@ -38,6 +40,7 @@ function BreakdownScreen() {
   const router = useRouter();
   const toast = useToast();
   const { has } = useModules();
+  const textLine = useBreakdownTextLine();
   const units = useBreakdownUnits(has('roadrepair'));
   const report = useReportBreakdown();
   const choices = unitChoices(units.data);
@@ -67,6 +70,13 @@ function BreakdownScreen() {
       <Section>
         <AppText variant="supporting" tone="secondary">If anyone is hurt or in danger, call 911 first.</AppText>
       </Section>
+      {/* D-RW83 (MAIN v12): the one place the app teaches texting BREAKDOWN — the HELP reply's words stay as filed. Shown
+          only when the bootstrap names the driver line; a driver is never handed a guessed number. */}
+      {textLine.number && textLine.text ? (
+        <Section>
+          <Banner tone="info" message={breakdownTextLine(phoneWords(textLine.number))} actionLabel="Text BREAKDOWN" onAction={textLine.text} />
+        </Section>
+      ) : null}
       {units.isError ? (
         <Section>
           <Banner tone="danger" message={`Could not load your truck. ${units.error.message}`} />

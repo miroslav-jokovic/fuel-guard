@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { inboundSmsLine, sendSms, smsConfigured, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms, redactNumber } from "./sms.js";
+import { driverTextLineNumber, inboundSmsLine, sendSms, smsConfigured, parseTelnyxDeliveryReceipt, parseTelnyxInboundSms, redactNumber } from "./sms.js";
 import { testEnv } from "../testing/testEnv.js";
 
 const configured = testEnv({
@@ -175,6 +175,17 @@ describe("inboundSmsLine — the driver-operations number (D-TR19)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("driverTextLineNumber — where a driver texts BREAKDOWN (D-RW83)", () => {
+  it("is the driver line's own sender number in E.164, and null when the line cannot send or has no one number", () => {
+    const base = { SMS_PROVIDER: "telnyx" as const, TELNYX_API_KEY: "KEY-test" };
+    expect(driverTextLineNumber(testEnv({ ...base, TELNYX_DRIVERS_FROM: "(555) 000-4444" }))).toBe("+15550004444");
+    expect(driverTextLineNumber(testEnv({ ...base, TELNYX_DRIVERS_FROM: "+15550004444" }))).toBe("+15550004444");
+    expect(driverTextLineNumber(testEnv({ ...base, TELNYX_FROM: "+15550001111" }))).toBeNull();
+    expect(driverTextLineNumber(testEnv({ ...base, TELNYX_DRIVERS_MESSAGING_PROFILE_ID: "mp-drivers" }))).toBeNull();
+    expect(driverTextLineNumber(testEnv({ TELNYX_DRIVERS_FROM: "+15550004444" }))).toBeNull();
   });
 });
 

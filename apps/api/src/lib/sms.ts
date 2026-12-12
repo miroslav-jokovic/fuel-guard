@@ -89,6 +89,19 @@ export const smsConfigured = (env: Env, line: SmsLine = "applicants"): boolean =
   env.SMS_PROVIDER === "telnyx" && Boolean(env.TELNYX_API_KEY) && senderOf(env, line) !== null;
 
 /**
+ * The driver line's one number, for a driver to text (D-RW83: `BREAKDOWN`) — the number the line SENDS from, so it is
+ * the number the driver already sees our texts come from. Null when the line cannot send, or sends only through a
+ * messaging profile (a pool has no one number to show): the app then shows no texting line rather than a guess.
+ */
+export function driverTextLineNumber(env: Env): string | null {
+  if (!smsConfigured(env, "drivers")) return null;
+  const digits = (env.TELNYX_DRIVERS_FROM ?? "").replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return null;
+}
+
+/**
  * Send one message.
  *
  * ⚠ It does NOT check consent, quiet hours or opt-out state. That is not an omission: those checks

@@ -19,6 +19,7 @@ import { driverWriteLimit } from "../../../middleware/driverWriteLimit.js";
 import { apiError, asyncHandler, validateBody } from "../../../lib/http.js";
 import { getSupabaseAdmin } from "../../../lib/supabaseAdmin.js";
 import { getAppLocals } from "../../../lib/appLocals.js";
+import { driverTextLineNumber } from "../../../lib/sms.js";
 import { writeAudit } from "../../../lib/audit.js";
 import {
   changeEquipment,
@@ -112,7 +113,10 @@ export function meRouter(deps: { recipientsFor: (admin: SupabaseClient) => Confi
       // `dispatchPhone` stays for apps that predate `callLines` (the hazmat screen's "Call dispatch").
       const dispatchPhone = callLines.find((l) => l.key === "dispatch")?.phone ?? null;
 
-      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features, dispatchPhone, callLines });
+      // D-RW83: where a BREAKDOWN text goes — the driver line's own sender number, never a copy (null = no texting line).
+      const textLine = driverTextLineNumber(getAppLocals(req).env);
+
+      res.json({ driver, vehicles: vehicles ?? [], modules: modules ?? [], features, dispatchPhone, callLines, textLine });
     }),
   );
 
