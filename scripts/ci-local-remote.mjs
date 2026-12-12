@@ -38,6 +38,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { lockScript } from "./ci-local-lock.mjs";
 
 export const DEFAULT_DIR = "silvicom-ci/fuel-guard";
 export const HERE_DIR = join(homedir(), "silvicom-ci", "fuel-guard-here");
@@ -83,11 +84,24 @@ export function splitJobs(names, here, there, hereCores, thereCores) {
   return out;
 }
 
-/** The script the other machine's login shell runs. Exit 3: no clone; 4: setup failed there. */
-export function remoteScript({ dir, sha, jobs, limit }) {
-  const log = "${TMPDIR:-/tmp}/ci-local-remote-setup.log";
+/**
+ * The script one half runs, on the other machine's login shell or in this machine's clean copy.
+ * Exit 3: no clone; 4: setup failed there; 5: no slot (ci-local-lock.mjs).
+ *
+ * The slot is taken FIRST, before the checkout: the folder is shared by every run on that machine, and
+ * on 2026-12-09 (PR 3238) a second chat checked the MacBook's copy out under a run in progress, which
+ * then reported "Cannot find module" for files it had itself just added. Holding slot n, a run uses
+ * slot n's folder: slot 1 the clone itself, slot 2 and up a worktree beside it, so two slots never
+ * share a checkout. Each folder installs on its own first run (the lockfile check below).
+ */
+export function remoteScript({ dir, sha, jobs, limit, label = "ci:local" }) {
+  const log = "${TMPDIR:-/tmp}/ci-local-setup-slot$CI_LOCAL_SLOT_N.log";
   return [
-    `cd ${shq(dir)} || { echo "no clone at ${dir}"; exit 3; }`,
+    lockScript({ label }),
+    `_base="$(cd ${shq(dir)} 2>/dev/null && pwd)" || { echo "no clone at ${dir}"; exit 3; }`,
+    `_d="$_base"; [ "$CI_LOCAL_SLOT_N" = 1 ] || _d="$_base-$CI_LOCAL_SLOT_N"`,
+    `[ -e "$_d/.git" ] || git -C "$_base" worktree add -q --detach -f "$_d" ${sha} || exit 4`,
+    `cd "$_d" || exit 4`,
     `git checkout -q --detach -f ${sha} && git clean -fdq || exit 4`,
     `{ cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || pnpm install --frozen-lockfile --prefer-offline; } >"${log}" 2>&1 \\`,
     `  && pnpm --filter @silvicom/shared build:rn >>"${log}" 2>&1 \\`,
@@ -191,8 +205,8 @@ export function pushCommit(root, { host, dir }) {
  * line prefixed with the machine. Resolves to the steps it reported and the exit code; a run that
  * never started reports no steps and a non-zero code.
  */
-export function runPart({ label, host, dir, sha, jobs, limit }) {
-  const script = remoteScript({ dir, sha, jobs, limit });
+export function runPart({ label, host, dir, sha, jobs, limit, owner }) {
+  const script = remoteScript({ dir, sha, jobs, limit, label: owner });
   // There: the login shell, interactive, so the PATH a person gets in Terminal (Homebrew, nvm) is the
   // PATH the jobs get. Here: this process's own environment, which already found node and pnpm.
   const child = host
@@ -244,7 +258,10 @@ export async function runShared({ root, names, limit, target, hereCores }) {
   for (const p of parts) console.log(`${p.label}: ${p.jobs.join(", ")}`);
   console.log(`Testing ${sha.slice(0, 9)} in clean copies.\n`);
   const started = Date.now();
-  const results = await Promise.all(parts.map((p) => runPart({ ...p, sha, limit })));
+  // Who holds a slot, as a waiting run on either machine prints it: this machine, branch, commit.
+  const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const owner = `${me} ${branch} ${sha.slice(0, 9)}`;
+  const results = await Promise.all(parts.map((p) => runPart({ ...p, sha, limit, owner })));
   const steps = results.flatMap((r) => r.steps);
   saveTimings(root, steps);
   const failed = steps.filter((s) => s.code !== 0).map((s) => `${s.job} [${s.where}] › ${s.label}`);
@@ -283,6 +300,9 @@ export function remoteSelfTest() {
   if (!script.includes("--job gates,test-api --jobs 3")) bad.push("the remote script does not name its jobs");
   if (!script.includes("checkout -q --detach -f abc123")) bad.push("the remote script does not check out the commit");
   if (script.includes("--remote")) bad.push("the remote script would recurse");
+  const taken = script.indexOf('mkdir "$_s"');
+  if (taken < 0 || taken > script.indexOf("checkout -q")) bad.push("the remote script checks out before it holds a slot");
+  if (!script.includes('_d="$_base-$CI_LOCAL_SLOT_N"')) bad.push("two slots would share one checkout");
 
   const quoted = execFileSync("bash", ["-c", `printf %s ${shq("it's $HOME \"x\"")}`], { encoding: "utf8" });
   if (quoted !== `it's $HOME "x"`) bad.push(`shq did not survive a shell: ${quoted}`);

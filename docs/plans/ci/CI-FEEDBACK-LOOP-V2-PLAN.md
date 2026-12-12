@@ -60,6 +60,16 @@ Ten successful PR runs, per job (seconds):
   working folder. Jobs are split longest-first from each machine's own measured job times
   (`scripts/ci-local-remote.mjs`). It refuses an uncommitted tree, since only the commit is tested.
   The 2026-09-30 runner trial is not reopened: GitHub stays the authority, the Macs stay off it.
+- **D-CIF8 — One machine takes a fixed number of full `ci:local` runs at once; the rest wait
+  (2026-12-11).** With five build-board lanes on the 24 GB MacBook, each lane started its own full
+  run when its work was done; two or three ran together and the machine froze until a forced
+  restart (the 2026-12-09 OOM kill of the api typecheck was the same overload, one step earlier).
+  Turn-taking between chats was tried on 2026-11-12 and cost ~2 hours, so the machine enforces it:
+  `CI_LOCAL_SLOTS` per machine (default 1; the Studio may take 2 — Q-CIF3), a slot held by a live
+  process and freed by its exit or death, the waiting run printing who holds it
+  (`scripts/ci-local-lock.mjs`). Each `--remote` half takes its slot BEFORE its checkout, and slot n
+  uses its own folder, which also closes the shared-clean-copy race of 2026-12-09 (PR 3238).
+  Not a queue service and not a runner: one shell lock, written once, run by every entry point.
 - **D-CIF5 — Main reuses a proven tree.** When main's merge commit carries the exact tree a PR's
   green `build` recorded in `ci/tested-tree`, main's run skips the heavy jobs and says so; anything
   else runs everything. A nightly full run of main stays as the independent safety net.
@@ -106,6 +116,11 @@ Ten successful PR runs, per job (seconds):
   Recommendation: decide from step 1's numbers.
 - **Q-CIF2 — rebalance the matrices by time?** Round-robin by name is blind to duration. Each
   shard's summary now prints per-matrix seconds; rebalance only if shards differ by > 60 s.
+
+- **Q-CIF3 — slots per machine.** 1 everywhere until measured. The Studio (96 GB) likely takes 2;
+  the MacBook and the mini (24 GB each) stay at 1. Recommendation: on the Studio, run two full runs
+  side by side with the lanes working and watch `memory_pressure`; set `CI_LOCAL_SLOTS=2` in its
+  `~/.zshrc` only if it stays out of swap and neither run's time grows by more than a third.
 
 ## 5. Not doing
 
@@ -228,3 +243,12 @@ authority · draft-deferred full CI · merge queue (needs an organization-owned 
   machine that never ran it from the speed both measured on shared jobs — on run 2's numbers that sends
   both `test-api` and `test-web` to the mini. Mutants caught: an inverted speed estimate, and a split
   that ignores the measured speed. Owed: run 3 on the Macs, with the MacBook on Node 22.
+- 2026-12-11 — **D-CIF8 built: machine-wide `ci:local` slots.** Cause: the MacBook froze with five
+  lanes and needed a forced restart. The lock is a `mkdir` slot holding the pid and its start time
+  (a recycled pid has a different one), cleared only under a per-slot reclaim directory so two
+  waiters cannot clear a live slot between them. Self-test (in the gates job) runs it under bash, sh
+  and zsh: a second run waits, names the holder and gives up with exit 5; with two slots it gets
+  slot 2; a SIGKILLed holder's slot is reclaimed. Found while building: `read` strips the trailing
+  spaces `ps -o lstart=` prints, so every live holder first read as dead — `IFS= read` keeps the
+  line exact. Checked end to end on the MacBook: a held slot made a real re-run wait, print
+  "Held by: MacBook claude/other-lane 1234abcd", and exit 5; freed, the same re-run went through.

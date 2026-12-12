@@ -52,6 +52,9 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
   change is written: commit, then ONE `pnpm ci:local` (runs `ci.yml`'s PR steps, lists every failure; `--job gates`
   narrows it; `--remote <ssh-host>` splits the jobs between a clean worktree here and a second machine, D-CIF7; a fresh worktree first
   needs `pnpm install --frozen-lockfile && pnpm --filter @silvicom/shared build:rn`).
+  A machine takes `CI_LOCAL_SLOTS` full runs at once (default 1, D-CIF8): a run printing "waiting for a
+  slot … Held by: <machine> <branch>" is queued behind another chat, not stuck — leave it, never kill the
+  holder. Exit 5 = gave up after `CI_LOCAL_WAIT_MAX` (2 h); push and let GitHub CI gate instead.
   Then push once: CI is the full gate, so a red CI means fixing that gate, not re-running everything locally.
 - `pnpm test` — unit suites AND every `supabase/tests/*.test.mjs` matrix, unconditionally. Matrices are
   auto-discovered and must print a `RESULT` line; a silent matrix fails.
