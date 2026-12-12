@@ -103,6 +103,15 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
   `apps/web/e2e/` is `smoke.yml`'s, against production after a deploy, so a stubbed spec must never
   go there. Locally: build `dist` first (CI's placeholder `VITE_SUPABASE_*` values), then run `e2e:apply`.
 
+## Machines and disk
+
+The Mac Studio is the main machine; the MacBook works at home (`docs/plans/ship-pipeline/MACHINE-PRACTICE.md`).
+GitHub is the only carrier of code: before leaving a Mac, `tools/machine/sync.sh check` must be clean;
+on arriving, `sync.sh pull`. **When your PR has merged, delete your worktree and branch at once:**
+`tools/machine/cleanup-merged.sh --only <your worktree>` — it refuses anything not in main, uncommitted
+or unpushed. GitHub deletes the remote branch on merge; `tools/machine/install.sh` schedules the same
+cleanup twice a day on every Mac for whatever a chat left behind.
+
 ## Hard rules (each one is machine-enforced; the gate is named)
 
 - Schema changes ONLY as the next-numbered file in `supabase/migrations/` (`lint:migrations`). Never
