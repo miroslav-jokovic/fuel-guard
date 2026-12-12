@@ -18,7 +18,13 @@
 #   ops-due-lag        the oldest due run waited over 5 minutes, on 2 ticks' minutes in a row (SLO: p95 < 90 s —
 #                      read it from the metric's p95; the alarm is the plan's 5-minute line)
 #   ops-dead-man       no tick line for 3 minutes. Missing data is BREACHING: silence is the failure
-#   ops-breaker-open   a data source's breaker has been open over 30 minutes (D-ORC36)
+#   ops-breaker-open   a data source's breaker has been open over 30 minutes (D-ORC36), over a 15-minute window:
+#                      `breakerOpenMaxMin` is a SAMPLE, not a level — a tick reports only the breakers its own
+#                      claimed runs derived, so between a held run's rechecks (every OPS_BREAKER_RECHECK_MIN = 5,
+#                      claimed up to the due-lag line later) ticks say 0. On a 5-minute window those 0s won
+#                      whenever a recheck landed just past the window: production 2026-12-11 sent 22 ALARM/OK
+#                      pairs, OK for one minute every ~11, on one breaker open all along. The window must exceed
+#                      recheck + due-lag line + one tick (5 + 5 + 0.5 min); breakerAlarm.test.ts holds it there.
 #   ops-harmful-send   any harmful send got its case (D-ORC33): machine or reviewer flag, once per harm
 # The other figures (claimed, durationMs, leasesExpired, executorCalls/Errors, deferred) are published as
 # metrics with no alarm: the SLOs "no run stuck past its lease" and "executor success ≥ 99%, deferrals excluded"
@@ -63,5 +69,5 @@ alarm() { # name, description, metric, statistic, period, periods, threshold, op
 }
 alarm due-lag "the oldest due run waited over 5 minutes" dueLagSec Maximum 60 2 300 GreaterThanThreshold notBreaching
 alarm dead-man "no runner tick for 3 minutes — the scheduler worker stopped, or its general lane is held by nobody" ticks Sum 60 3 1 LessThanThreshold breaching
-alarm breaker-open "a data source's breaker has been open over 30 minutes; runs reading it are held connector_stale" breakerOpenMaxMin Maximum 300 1 30 GreaterThanThreshold notBreaching
+alarm breaker-open "a data source's breaker has been open over 30 minutes; runs reading it are held connector_stale" breakerOpenMaxMin Maximum 900 1 30 GreaterThanThreshold notBreaching
 alarm harmful-send "a send was judged harmful (machine check or reviewer) and its urgent case opened" harmCases Maximum 60 1 1 GreaterThanOrEqualToThreshold notBreaching

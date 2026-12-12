@@ -1,5 +1,5 @@
 import { FleetpalError } from "../errors.js";
-import { advance, getSyncState, recordFailure } from "../syncState.js";
+import { advance, getSyncState, recordCaughtUp, recordFailure } from "../syncState.js";
 import type { IngestContext, IngestResult, ResourceIngest } from "./types.js";
 
 /**
@@ -49,8 +49,11 @@ export async function runIngest<T>(
     const rows = await client.walk(spec.path, spec.schema, since ? { updated_after: since } : {});
     if (rows.length === 0) {
       // Nothing changed. The position is deliberately NOT touched: moving it to "now" would skip
-      // anything the vendor stamped between our last page and this read.
-      return { resource: spec.resource, fetched: 0, staged: 0, advancedTo: null, error: null };
+      // anything the vendor stamped between our last page and this read. But the sweep RAN, and
+      // `last_run_at` must say so — the paperwork freshness the D-ORC36 breaker reads is "when we
+      // last looked", not "when the vendor last changed something" (`recordCaughtUp`, 2026-12-12).
+      const caughtUp = await recordCaughtUp(admin, orgId, spec.resource);
+      return { resource: spec.resource, fetched: 0, staged: 0, advancedTo: null, error: "error" in caughtUp ? caughtUp.error : null };
     }
 
     // Oldest first, so every batch that succeeds is a prefix the position can safely move past. A
@@ -89,6 +92,12 @@ export async function runIngest<T>(
         }
         advancedTo = safe;
       }
+    }
+    if (advancedTo === null) {
+      // Every row staged, none could move the position (no `updated`, or none past the stored one): the walk
+      // still ran whole, so it is stamped as one that did.
+      const caughtUp = await recordCaughtUp(admin, orgId, spec.resource);
+      if ("error" in caughtUp) return { resource: spec.resource, fetched: rows.length, staged, advancedTo, error: caughtUp.error };
     }
     return { resource: spec.resource, fetched: rows.length, staged, advancedTo, error: null };
   } catch (e) {

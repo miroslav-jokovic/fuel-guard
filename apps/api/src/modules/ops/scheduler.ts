@@ -101,6 +101,8 @@ function metricLine(m: OpsTickMetrics, r: Omit<OpsTickResult, "metric">, now: Da
     deferred: m.deferred,
     breakersOpen: open.length,
     // A feed that never delivered has no opening time: reported as a day, so the 30-minute alarm still fires.
+    // Only the breakers THIS tick's claimed runs derived: a tick between a held run's rechecks says 0 while the
+    // breaker stays open, so the alarm's window must span a recheck cycle (breakerAlarm.test.ts, 2026-12-12).
     breakerOpenMaxMin: Math.round(Math.min(24 * 60, Math.max(0, ...openMin))),
     harmCases: r.harmCases ?? -1,
     runErrors: r.verdicts.error ?? 0,
