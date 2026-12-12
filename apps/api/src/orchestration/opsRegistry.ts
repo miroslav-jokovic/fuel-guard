@@ -26,7 +26,7 @@ import { fleetpalIssueExecutor, fleetpalWriteExecutors } from "./fleetpalWriteEx
 import { fleetpalIssueDeps, fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
-import { chooseBreakdownShopExecutor, proposeBreakdownIssueExecutor, repairsRuntimeFor, sendBreakdownDriverExecutor, closeBreakdownOnCompletionExecutor } from "./playbooks/repairs/index.js";
+import { chooseBreakdownShopExecutor, closeBreakdownOnCompletionExecutor, proposeBreakdownIssueExecutor, readRepairsShadowComparison, repairsRuntimeFor, sendBreakdownDriverExecutor } from "./playbooks/repairs/index.js";
 import { reopenBreakdownExecutor, repairsCheckbackRuntimeFor } from "./playbooks/repairsCheckback/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
@@ -154,6 +154,8 @@ export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNulla
   const admin = getSupabaseAdmin(env);
   return {
     idling: (orgId, start, endExclusive) => readIdlingShadowComparison(admin, orgId, start, endExclusive),
+    // Q12 (lane R, orders-v 17): the road worker against what a PERSON did with the same case (repairs/shadowReport.ts).
+    repairs: (orgId, start, endExclusive) => readRepairsShadowComparison(admin, orgId, start, endExclusive),
   };
 }
 

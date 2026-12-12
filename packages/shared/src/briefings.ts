@@ -2,6 +2,7 @@ import { resolveSectionAccess } from "./auth.js";
 import { shiftDay, type CalendarDay, type WallClock } from "./calendarDay.js";
 import type { UserRole } from "./constants.js";
 import { formatDisplayDate } from "./displayDate.js";
+import { REPAIRS_PLAYBOOK_KEY } from "./ops/playbooks/repairsSignals.js";
 import { FOLLOW_UP_CATEGORY_LABELS } from "./followUpContract.js";
 import { FOLLOW_UP_CATEGORIES, type FollowUpCategory } from "./followUpRules.js";
 import type { FleetIdleVerdict } from "./idleBreakdown.js";
@@ -152,7 +153,29 @@ export interface ShadowComparison {
   wrongFacts?: number;
   /** Facts the records hold nothing for at that instant (no pairing, no ELD segment): reported, not counted as wrong. */
   unverifiedFacts?: number;
+  /**
+   * The worker's one-sided bar, where it has one (Q14, lane R): the road worker's `can_wait` on a case a person sent to
+   * a shop or a tow (D-RW13) — the miss that strands a truck. Shown like `wrongFacts`, bar zero; optional so a worker
+   * without such a bar says nothing rather than a false zero.
+   */
+  dangerousMisses?: number;
 }
+
+/**
+ * What a worker's comparison counts and what it is compared with, in the email's words. Idling counts stops against
+ * the old rule (IDLE-TEXTS); the road worker replaces no rule, so it counts cases against what a PERSON did with them
+ * (Q14) — "3 stops where it and the old rule decided alike" would be false of it. Keyed by playbook key.
+ */
+export interface ShadowComparisonTerms {
+  one: string;
+  many: string;
+  other: string;
+}
+const RULE_TERMS: ShadowComparisonTerms = { one: "stop", many: "stops", other: "the old rule" };
+const SHADOW_COMPARISON_TERMS: Readonly<Record<string, ShadowComparisonTerms>> = {
+  [REPAIRS_PLAYBOOK_KEY]: { one: "case", many: "cases", other: "a person" },
+};
+export const shadowComparisonTerms = (workerKey: string): ShadowComparisonTerms => SHADOW_COMPARISON_TERMS[workerKey] ?? RULE_TERMS;
 
 export interface BriefingOrgShadow {
   from: CalendarDay;
@@ -326,9 +349,10 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
   const days = sh.from === sh.to ? formatDisplayDate(sh.from) : `${formatDisplayDate(sh.from)} – ${formatDisplayDate(sh.to)}`;
   return sh.workers.flatMap((w) => {
     const c = w.comparison;
+    const t = shadowComparisonTerms(w.key);
     const compared = c
-      ? `${counted(c.agreed, "stop", "stops")} where it and the old rule decided alike, ${counted(c.workerOnly, "stop", "stops")} where only it would have acted, ${counted(c.ruleOnly, "stop", "stops")} where only the old rule acted${wrongFactWords(c.wrongFacts)}`
-      : "no comparison with the old rule yet";
+      ? `${counted(c.agreed, t.one, t.many)} where it and ${t.other} decided alike, ${counted(c.workerOnly, t.one, t.many)} where only it would have acted, ${counted(c.ruleOnly, t.one, t.many)} where only ${t.other} acted${wrongFactWords(c.wrongFacts)}${dangerousMissWords(c.dangerousMisses)}`
+      : `no comparison with ${t.other} yet`;
     const cost = w.aiCostUsd !== null ? `, AI cost $${w.aiCostUsd.toFixed(2)}` : "";
     const out = [`${w.label} worker in Shadow, ${days}: ${compared}; ${counted(w.fallbackTurns, "turn", "turns")} decided by the fixed rule instead of the AI${cost}.`];
     const sd = w.shadowDays;
@@ -353,6 +377,9 @@ function shadowFacts(sh: NonNullable<BriefingView["shadow"]>): string[] {
  * while the worker's reader does not check facts — a zero there would claim a check that never ran.
  */
 const wrongFactWords = (n: number | null): string => (n === null ? "" : `; wrong facts: ${whole(n)}${n === 0 ? " (clean)" : ""}`);
+
+/** Q14: the worker's one-sided bar, said like `wrongFacts` — and nothing for a worker that has none. */
+const dangerousMissWords = (n: number | null): string => (n === null ? "" : `; dangerous misses: ${whole(n)}${n === 0 ? " (clean)" : ""}`);
 
 /** The plain text: the facts, one paragraph. What the reader gets when the model is off, fails or strays. */
 export const briefingFallbackProse = (facts: readonly string[]): string[] => [facts.join(" ")];

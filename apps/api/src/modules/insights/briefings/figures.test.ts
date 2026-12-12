@@ -122,7 +122,7 @@ describe("readBriefingFigures — each figure is its page's reader, asked the pa
     // The daily period is yesterday, 12/01, in Chicago: the comparison and the fallbacks read the same instants.
     expect(compare).toHaveBeenCalledWith(ORG, "2026-12-01T06:00:00.000Z", "2026-12-02T06:00:00.000Z");
     expect(readers.readWorkerWeeks).toHaveBeenCalledWith(admin, ORG, ["idling"], "2026-12-01T06:00:00.000Z", "2026-12-02T06:00:00.000Z");
-    expect(f.shadow).toEqual({ from: "2026-12-01", to: "2026-12-01", workers: [{ key: "idling", label: "Idling", comparison: { agreed: 9, workerOnly: 2, ruleOnly: 1, wrongFacts: null }, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: null }] });
+    expect(f.shadow).toEqual({ from: "2026-12-01", to: "2026-12-01", workers: [{ key: "idling", label: "Idling", comparison: { agreed: 9, workerOnly: 2, ruleOnly: 1, wrongFacts: null, dangerousMisses: null }, fallbackTurns: 1, aiCostUsd: 4.21, shadowDays: null }] });
     expect(readers.readShadowCount).not.toHaveBeenCalled(); // the day count is the weekly line
   });
 
