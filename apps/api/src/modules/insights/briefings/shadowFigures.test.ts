@@ -65,7 +65,7 @@ describe("the briefing's Shadow block, read from the engine's records (ORC-I2)",
         {
           key: "idling",
           label: "Idling",
-          comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null },
+          comparison: { agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: null, dangerousMisses: null },
           fallbackTurns: WEEK_FIGURES.fallbackTurns,
           aiCostUsd: WEEK_FIGURES.aiCostMicroUsd / 1_000_000,
           shadowDays: { counted: 2, since: "2026-11-23", wrongFactOn: null }, // the 24th and the 26th; the 23rd began before the release, the 28th's switch changed
@@ -91,7 +91,7 @@ describe("the briefing's Shadow block, read from the engine's records (ORC-I2)",
     // 11/26 at 9:00 Chicago, after the release: the count stops, and the day is named.
     const after = (await read(at(["2026-11-26T15:00:00Z"]))).shadow.workers[0]!;
     expect(after.shadowDays).toEqual({ counted: 0, since: "2026-11-23", wrongFactOn: "2026-11-26" });
-    expect(after.comparison).toEqual({ agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: 1 });
+    expect(after.comparison).toEqual({ agreed: 14, workerOnly: 3, ruleOnly: 2, wrongFacts: 1, dangerousMisses: null });
 
     // 11/23 at 05:00 Chicago, an hour before the release went live: not this release's, so the count stands.
     const before = (await read(at(["2026-11-23T11:00:00Z"]))).shadow.workers[0]!;

@@ -21,12 +21,13 @@ import { gatherIdlingWorkerFacts, idlingEscalationTarget, idlingRuntime, idlingW
 import { tiresRuntime, tiresWorldReader, trailerTiresRuntime, trailerTiresWorldReader } from "./playbooks/tires/index.js";
 import { callDriverExecutor } from "./voiceRails.js";
 import { readRepairWorkOrderState } from "../modules/maintenance/index.js";
-import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, chooseBreakdownShopAction, draftRepairWorkOrderAction, proposeBreakdownIssueAction } from "@silvicom/shared";
+import { FLEETPAL_OPEN_WORK_ORDER_ACTION, attachRepairBillAction, chooseBreakdownShopAction, draftRepairWorkOrderAction, proposeBreakdownIssueAction, sendBreakdownDriverAction, closeBreakdownOnCompletionAction, reopenBreakdownAction } from "@silvicom/shared";
 import { fleetpalIssueExecutor, fleetpalWriteExecutors } from "./fleetpalWriteExecutor.js";
 import { fleetpalIssueDeps, fleetpalWriteDeps } from "./fleetpalWritePorts.js";
 import { repairWorkOrdersRuntime } from "./playbooks/repairWorkOrders/index.js";
 import { repairBillsDeps, repairBillsRuntime } from "./playbooks/repairBills/index.js";
-import { chooseBreakdownShopExecutor, proposeBreakdownIssueExecutor, repairsRuntimeFor } from "./playbooks/repairs/index.js";
+import { chooseBreakdownShopExecutor, closeBreakdownOnCompletionExecutor, proposeBreakdownIssueExecutor, readRepairsShadowComparison, repairsRuntimeFor, sendBreakdownDriverExecutor } from "./playbooks/repairs/index.js";
+import { reopenBreakdownExecutor, repairsCheckbackRuntimeFor } from "./playbooks/repairsCheckback/index.js";
 import { draftRepairWorkOrderExecutor } from "./repairWorkOrderDraftExecutor.js";
 import { attachRepairBillExecutor } from "./repairWorkOrderAttachBillExecutor.js";
 
@@ -59,6 +60,8 @@ export function opsPlaybooks(env: Env): readonly AnyPlaybookRuntime[] {
     // what it would tell the driver or hand off. No worker yet: the code rule alone until the labelled replay's
     // recordings exist (D-RW13) — then `repairsRuntimeFor(admin, env, true)`.
     repairsRuntimeFor(admin, env) as AnyPlaybookRuntime,
+    // RW-R5 slice 2 (D-RW85): the driver's check-back a day after a repair; a code rule, no worker.
+    repairsCheckbackRuntimeFor(admin) as AnyPlaybookRuntime,
   ];
 }
 
@@ -81,6 +84,13 @@ export function opsExecutors(env: Env): Readonly<Record<string, OpsActionExecuto
     // RW-R4 (lane R, D-RW77): on shop_now the road worker chooses a shop from repair search's list (0772's policy door);
     // the 360 draft beside it is lane W's executor below, and the driver waits for a person's approval (D-RW78).
     [chooseBreakdownShopAction.key]: chooseBreakdownShopExecutor(admin),
+    // RW-R4 (lane R, D-RW78): after a person approved the order at the chosen shop, the road worker records the driver
+    // sent (0772 checks the approval itself).
+    [sendBreakdownDriverAction.key]: sendBreakdownDriverExecutor(admin),
+    // RW-R5 slice 1 (lane R, orders-v 18): the code rule closes a case once its 360 order completed (0774).
+    [closeBreakdownOnCompletionAction.key]: closeBreakdownOnCompletionExecutor(admin),
+    // RW-R5 slice 2: the check-back's reopen on a driver's NO (D-RW85).
+    [reopenBreakdownAction.key]: reopenBreakdownExecutor(admin),
     // D-RW50 (lane W, PR 3180): a worker drafts a 360 order that itself waits for a person's approval.
     [draftRepairWorkOrderAction.key]: draftRepairWorkOrderExecutor(admin),
     // D-RW53 (lane W, PR 3219): a worker puts a shop's bill on an approved 360 order; an over-amount bill sends the
@@ -144,6 +154,8 @@ export function opsShadowComparisons(env: Env): Readonly<Record<string, NonNulla
   const admin = getSupabaseAdmin(env);
   return {
     idling: (orgId, start, endExclusive) => readIdlingShadowComparison(admin, orgId, start, endExclusive),
+    // Q12 (lane R, orders-v 17): the road worker against what a PERSON did with the same case (repairs/shadowReport.ts).
+    repairs: (orgId, start, endExclusive) => readRepairsShadowComparison(admin, orgId, start, endExclusive),
   };
 }
 

@@ -22,4 +22,8 @@ export { approveBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakd
 // RW-R3b: the worker's can_wait proposal — its action tool and the executor MAIN registers under `roadrepair.propose_issue`.
 export { proposeBreakdownIssueExecutor, repairsProposeIssueTool, REPAIRS_PROPOSE_STEP } from "./proposeIssue.js";
 // RW-R4: the worker's shop_now — its two action tools, and the executor MAIN registers under `roadrepair.choose_shop`.
-export { chooseBreakdownShopExecutor, repairsChooseShopTool, repairsDraftWorkOrderTool, REPAIRS_CHOOSE_SHOP_STEP, REPAIRS_DRAFT_STEP } from "./shopNow.js";
+export { chooseBreakdownShopExecutor, repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool, REPAIRS_CHOOSE_SHOP_STEP, REPAIRS_DRAFT_STEP, REPAIRS_SEND_DRIVER_STEP, sendBreakdownDriverExecutor } from "./shopNow.js";
+// Q12 (orders-v 17): the road worker's Shadow comparison for the briefing.
+export { personOutcomeOf, readRepairsShadowComparison, repairsComparisonCounts } from "./shadowReport.js";
+// RW-R5 slice 1: the code rule closes a case once its 360 order completed (0774).
+export { closeBreakdownOnCompletionExecutor, repairsClosePlan, REPAIRS_CLOSE_ON_COMPLETION_STEP } from "./closeLoop.js";

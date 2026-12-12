@@ -148,7 +148,7 @@ describe("replies to the driver-operations number", () => {
     expect((await handleDriverLineInboundSms(rec.client, env, PHONE, "HELP", DAY)).helped).toBe(true);
     expect(sms.send.mock.calls[0]![1]).toMatchObject({ to: PHONE, line: "drivers" });
     expect(String((sms.send.mock.calls[0]![1] as { body: string }).body)).toMatch(/Reply STOP to end\.$/);
-    expect(await handleDriverLineInboundSms(rec.client, env, PHONE, "thanks!", DAY)).toEqual({ stopped: 0, resumed: 0, helped: false, stops: [] });
+    expect(await handleDriverLineInboundSms(rec.client, env, PHONE, "thanks!", DAY)).toEqual({ stopped: 0, resumed: 0, helped: false, stops: [], breakdowns: [] });
     expect(writes("update")).toEqual([]);
   });
 });

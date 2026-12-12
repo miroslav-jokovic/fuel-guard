@@ -28,6 +28,8 @@ const COLUMNS =
 
 /** Oldest first is how a case reads; the list puts the newest change on top. */
 const LIST_LIMIT = 200;
+/** The case's columns as `toSummary` reads them, for this module's other readers (RW-R5 slice 2's check-back list). */
+export const BREAKDOWN_SUMMARY_COLUMNS = COLUMNS;
 
 export type BreakdownFailure = { status: number; code: string; message: string };
 export const isBreakdownFailure = (v: unknown): v is BreakdownFailure =>

@@ -89,14 +89,14 @@ async function detectTireRuns(admin: SupabaseClient, orgId: string, now: Date): 
  * D-RW66). It ships off three ways (`repairs/detector.ts`): `repairs_cases` has no settings row, so it is in Shadow;
  * `roadrepair` is off; and below `act` it writes nothing. While off it costs one settings read per org per pass.
  */
-async function detectRepairCases(admin: SupabaseClient, orgId: string, now: Date, sync: WarningsSyncResult): Promise<WarningDeskResult["repairCases"]> {
+async function detectRepairCases(admin: SupabaseClient, env: Env, orgId: string, now: Date, sync: WarningsSyncResult): Promise<WarningDeskResult["repairCases"]> {
   const store = supabaseOpsStore(admin);
   // RW-R1t: the tire hand-offs ride the same pass — the TPMS poll folds episodes on the same five minutes, and the
   // trailers' standing is a daily fact the door dedups by its streak key (D-RW42). R#7: the signal detector reads
   // only the kinds whose source this pass collected cleanly (`collectedSources`).
   return runRepairDetectors(orgId, {
-    signal: () => detectRepairSignals(repairsDetectorReaders(admin, store), orgId, collectedSources(sync)),
-    tire: () => detectTireHandoffs(repairsTireReaders(admin, store), orgId, now),
+    signal: () => detectRepairSignals(repairsDetectorReaders(admin, store, env), orgId, collectedSources(sync)),
+    tire: () => detectTireHandoffs(repairsTireReaders(admin, store, env), orgId, now),
   });
 }
 
@@ -133,7 +133,13 @@ export async function runRepairDetectors(
   };
   const signals = await guarded("signal", run.signal);
   const tires = await guarded("tire", run.tire);
-  return { signals, tires, failed: (signals === null ? 1 : 0) + (tires === null ? 1 : 0) };
+  const signal = signals === null ? 1 : 0;
+  const tire = tires === null ? 1 : 0;
+  // D-RW66: ONE JSON line per pass with a failure — the CloudWatch metric filter in
+  // infra/server/cloudwatch/repair-detectors.sh counts it. Written only on a failure: a clean pass writes nothing, and
+  // the alarm treats no data as fine (the desk's own dead-man is the job ledger's, not this alarm's).
+  if (signal + tire > 0) console.log(JSON.stringify({ opsMetric: "repairDetector", orgId, failed: signal + tire, signal, tire }));
+  return { signals, tires, failed: signal + tire };
 }
 
 /**
@@ -198,7 +204,7 @@ export async function runWarningDesk(admin: SupabaseClient, env: Env, orgId: str
   }
 
   const tireRuns = await detectTireRuns(admin, orgId, now);
-  const repairCases = await detectRepairCases(admin, orgId, now, sync);
+  const repairCases = await detectRepairCases(admin, env, orgId, now, sync);
   const repairRuns = await startRepairRuns(admin, orgId);
 
   if (syncError) {

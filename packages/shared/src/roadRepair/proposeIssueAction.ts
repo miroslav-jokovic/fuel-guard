@@ -3,6 +3,9 @@ import { defineAction, type ActionContract } from "../capabilities/action.js";
 import { FLEETPAL_ISSUE_PRIORITIES } from "../fleetpal/primitives.js";
 import { recordId } from "../recordId.js";
 import { chooseBreakdownShopAction } from "./chooseShopAction.js";
+import { sendBreakdownDriverAction } from "./sendDriverAction.js";
+import { closeBreakdownOnCompletionAction } from "./closeOnCompletionAction.js";
+import { reopenBreakdownAction } from "./reopenBreakdownAction.js";
 
 /**
  * `roadrepair.propose_issue` — the road worker, on a `can_wait` case, proposes the FleetPal issue a person then
@@ -54,6 +57,7 @@ export const proposeBreakdownIssueAction = defineAction({
 
 /** Spread into `ACTION_REGISTRY` (capabilities/index.ts) with one line. */
 export function roadRepairActions(): ActionContract[] {
-  // RW-R4 (D-RW77): the worker's `shop_now` choice of shop, beside RW-R3b's `can_wait` proposal.
-  return [proposeBreakdownIssueAction, chooseBreakdownShopAction];
+  // RW-R4: the worker's `shop_now` choice of shop (D-RW77) and, after a person's approval, the driver sent (D-RW78).
+  // RW-R5 slice 2: the check-back's reopen on a driver's NO (D-RW85).
+  return [proposeBreakdownIssueAction, chooseBreakdownShopAction, sendBreakdownDriverAction, closeBreakdownOnCompletionAction, reopenBreakdownAction];
 }

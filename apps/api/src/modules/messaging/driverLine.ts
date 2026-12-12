@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canSendSmsInZones, contactAllowed, nextSmsWindow, DRIVER_TEXT_CONSENT, driverTextHelpReply, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
+import { canSendSmsInZones, contactAllowed, nextSmsWindow, DRIVER_TEXT_CONSENT, driverTextHelpReply, isDriverBreakdownText, isHelpMessage, isOptOutIntent, isStartMessage, isStopMessage, normalisePhone, siteHostOf } from "@silvicom/shared";
 import type { Env } from "../../env.js";
 import { writeAudit } from "../../lib/audit.js";
 import { redactNumber, sendSms, smsConfigured, type SmsLine } from "../../lib/sms.js";
-import { driverLineStops, recordDriverLineInbound, type DriverLineStop } from "./actions/driverMessageFacts.js";
+import { driverLineStops, recordDriverLineInbound, type DriverLineStop, type InboundMessage } from "./actions/driverMessageFacts.js";
 import { claimSmsSend, driverForPhone, recordSmsSend, settleSmsSend, type SmsSendRecord } from "./communicationsSenders.js";
 import { answerLineStopOrStart, readDriverContactConsents } from "./driverContactConsents.js";
 
@@ -241,6 +241,12 @@ export interface DriverLineInboundResult {
    * opened by `orchestration/driverStopCases.ts` — messaging imports no other module). Empty otherwise.
    */
   stops: DriverLineStop[];
+  /**
+   * A `BREAKDOWN` text (D-RW83 slice 2, `isDriverBreakdownText`): the ledger rows it became, one per carrier whose
+   * roster names the driver, for the unit's case (opened by `orchestration/driverBreakdownTexts.ts` — messaging
+   * imports no other module). Empty otherwise, and empty when the ledger could not record it: no row, no case.
+   */
+  breakdowns: InboundMessage[];
 }
 
 /**
@@ -249,7 +255,7 @@ export interface DriverLineInboundResult {
  * filter ON PURPOSE, as `handleAlertInboundSms`: the message names a number and no carrier.
  */
 export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env, from: string, body: string, now: Date = new Date(), inboundId = ""): Promise<DriverLineInboundResult> {
-  const none: DriverLineInboundResult = { stopped: 0, resumed: 0, helped: false, stops: [] };
+  const none: DriverLineInboundResult = { stopped: 0, resumed: 0, helped: false, stops: [], breakdowns: [] };
   const phone = normalisePhone(from);
   if (!phone) return none;
   if (isHelpMessage(body)) {
@@ -262,8 +268,8 @@ export async function handleDriverLineInboundSms(admin: SupabaseClient, env: Env
   const intent = !isStopMessage(body) && !isStartMessage(body) && isOptOutIntent(body);
   const stop = isStopMessage(body) || intent;
   if (!stop && !isStartMessage(body)) {
-    await tieToLedger(admin, phone, body, "reply", inboundId, now);
-    return none;
+    const recorded = await tieToLedger(admin, phone, body, "reply", inboundId, now);
+    return isDriverBreakdownText(body) ? { ...none, breakdowns: recorded } : none;
   }
   const update = admin.from("driver_text_numbers").update({ stopped_at: stop ? now.toISOString() : null, updated_at: now.toISOString() }).eq("phone", phone);
   const { data, error } = await (stop ? update.is("stopped_at", null) : update.not("stopped_at", "is", null)).select("id, org_id");
@@ -307,10 +313,11 @@ async function tieToConsents(admin: SupabaseClient, phone: string, stop: boolean
  * ORC-M2 (D-ORC15): a reply or a STOP, tied to the text we last sent this driver on the line. After the
  * line's own work, and never able to undo it: a ledger error is logged, the STOP above already stands.
  */
-async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date, how: "sms_stop" | "reply" = "sms_stop"): Promise<void> {
+async function tieToLedger(admin: SupabaseClient, phone: string, body: string, kind: "reply" | "stop" | "start", inboundId: string, now: Date, how: "sms_stop" | "reply" = "sms_stop"): Promise<InboundMessage[]> {
   try {
-    await recordDriverLineInbound(admin, phone, body, kind, inboundId, now, how);
+    return (await recordDriverLineInbound(admin, phone, body, kind, inboundId, now, how)).messages;
   } catch (e) {
     console.error(`[driver-texts] ledger ${kind} not recorded to=${redactNumber(phone)}: ${e instanceof Error ? e.message : e}`);
+    return [];
   }
 }

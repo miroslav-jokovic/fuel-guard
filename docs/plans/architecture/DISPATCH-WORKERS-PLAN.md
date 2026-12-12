@@ -1,6 +1,6 @@
 # Dispatch workers — the orchestrator finds the load, plans the truck and keys the order · 2026-12-08
 
-**Status:** PLAN, written 2026-12-08 and revised 2026-12-09, read against `origin/main` `106410877`. Nothing below is built. Its flows run as their own
+**Status:** PLAN, written 2026-12-08 and revised 2026-12-10, read against `origin/main` `106410877`. Nothing below is built. Its flows run as their own
 pipeline under the operations orchestrator's switches, and call its runner only for a judge's conversation
 (`OPERATIONS-ORCHESTRATOR-PLAN.md` v2; D-DSW1); where the three flows stand in that plan's order of work is its
 coordinator's to say, and they are not listed there yet (O7). The off/Shadow/on switch, the pilot list, turns and
@@ -66,13 +66,25 @@ month?"*, the owner answered: *"Yes, approve staging one size larger."* The stag
 `t4g.medium` to `t4g.large` the same day (E50). That closes the first line of Q-DSW33; its second line — the
 spending ceiling, and production's size — is not ruled.
 
+**Owner direction, 2026-12-10, on finding loads (spelling and punctuation normalised, words unchanged):**
+*"Sometimes loads are listed with specific times, but when you call the broker he actually tells us that we can
+pick up even later or earlier. So we need this to be more intelligent."* *"Most of the planning in this
+intelligence system is focused to locate and check truck availability instead of focusing to improve
+intelligence on load finding, and smarter selecting the best one."* *"We need to base this, instead of per earn a
+day, to be focused on rate per mile."* *"We need to add more AI involvement and see how to properly and more
+reliably find best loads for trucks."* The sources planned, in his list: Navisphere Carrier (C.H. Robinson),
+Arrive Logistics, EchoDrive, J.B. Hunt, Parade, ArcBest, DAT360, Internet Truckstop; *"also we already
+implementing dispatchers' emails in our system and we will also connect this in this feature."* Asked: *"Should
+I update the plan with the 7 new workers and these 9 sources?"*, the owner answered: *"Yes, update the plan."*
+Those are D-DSW110 – D-DSW115 and §5.11.
+
 **The zero-assumption rule of this file.** Every statement is one of three kinds and says which:
 **measured** (a number read from production or from code on a named day, with its method and its caveat),
 **ruled** (a decision with its ID and date), or **unknown** (listed in §7 with who answers it and what it blocks).
 A step that depends on an unknown fact is gated on that fact in §9; it is never built on the expected answer.
 
 IDs in this file: **D-DSW\*** (decisions), **Q-DSW\*** (open questions), **DSW-\*** (steps), **M\*** (measurements),
-**U\*** (facts we do not have), **E\*** (facts read from the code, §2.4 – §2.6), **EF\*** (findings for the orchestrator plan,
+**U\*** (facts we do not have; numbers skipped here and in the other lists are taken by a branch still being built), **E\*** (facts read from the code, §2.4 – §2.6), **EF\*** (findings for the orchestrator plan,
 §5.9), **X-\*** (rulings of other plans that this one changes or touches, §3), **O\*** (things two plans both plan,
 and who owns each, §3.3), and the units **SIG-**, **RES-**, **LOG-**, **JDG-**, **CHK-**, **ACT-**, **MKT-** (§5, §6, §13, §15). Progress goes in `orchestrator-log/`, one file per entry, named
 `<date>-DSW-<step>-<what>.md`. It never goes in this file's body.
@@ -88,25 +100,27 @@ guessing, and has its own tests. The flow runs the sequence; no unit calls anoth
 | Layer | Its job | Made of | Units |
 |---|---|---|---|
 | 1 Signals | notice that something needs doing | code | 7 |
-| 2 Research | gather the facts, one subject each | code, and two AI readers that each answer one question about one text | 15 |
-| 3 Logic | rules and arithmetic | pure code | 9 |
-| 4 Judgement | choose among what passed | AI, one conversation each | 2 |
+| 2 Research | gather the facts, one subject each | code, and three AI readers that each answer one question about one text | 17 |
+| 3 Logic | rules and arithmetic | pure code | 11 |
+| 4 Judgement | say where else to look, weigh what passed, choose among it | AI | 4 |
 | 5 Checking | refuse what is wrong, on facts read again | code | 13 |
 | 6 Action | show, draft, write, hand to a person | code | 7 |
 
-53 units, AI in four of them: two readers and two judges (D-DSW17). A rule is not a unit, and neither is a
+59 units, AI in seven of them: three readers and four judges (D-DSW17). A rule is not a unit, and neither is a
 rule run a second time (D-DSW88). Every flow is complete in code: a judge only improves an order that code
 already made (D-DSW89). The flows run as one pipeline under the orchestrator's switches (D-DSW1), and are built
 in four builds, the first of which needs about 30 units and nobody outside the company (D-DSW91). This is
 stage 1 of four on the way to an autonomous
 dispatcher (§14); stage 2 adds 13 further units, none of them AI, for what a dispatcher weighs beyond the law, the
-equipment and revenue per mile (§13), and a seventh layer of 9 units — eight code, and one AI brief that is off by default — that follows the market by
+equipment and rate per mile (§13), and a seventh layer of 10 units — eight code, an AI brief that is off by default, and an AI coach that learns from what dispatchers booked — that follows the market by
 the day, the week and the month, so that no worker ever compares a load with a rate or a region a person typed (§15). What a
 person does set is in §16.
 
 **Find a load.** For a truck that is coming free and has nothing booked next, 360 looks first at our own open
-loads that have no truck, then searches the load sources we hold a licence to search, drops every load the truck, the driver or the hours cannot legally and physically
-take, ranks the rest, and shows the top few on that truck's row of the Dispatch board with the reason and the
+loads that have no truck, then searches the load sources we hold a licence to search and the load offers in
+dispatchers' mail, drops every load the truck, the driver or the hours cannot legally and physically
+take, says which of the others would fit only if the broker moved a time (D-DSW111), ranks them by rate per mile
+(D-DSW69), and shows the top few on that truck's row of the Dispatch board with the reason and the
 broker's phone number. The dispatcher calls.
 
 **Book a load.** Today a dispatcher books by phone, the broker e-mails a rate confirmation, and the dispatcher
@@ -118,7 +132,7 @@ assigns it, through McLeod's own API.
 truck runs late, a driver's time off comes near or a unit comes due for the shop.
 
 The dispatcher keeps three jobs: calling to book, tracking and tracing, and dealing with drivers. Nothing in this
-plan calls a broker, books a load, negotiates a rate or sends anything to a broker. AI reads, and later judges. Code
+plan calls a broker, books a load, negotiates a rate or sends anything to a broker. AI reads, suggests where else to search, and weighs. Code
 gathers, filters, computes, ranks, deduplicates, checks and writes. Before a document or a posting is believed, 360
 checks who it really came from; before anything is written to McLeod, a person approves exactly that version.
 No new pages.
@@ -296,6 +310,69 @@ Production, read-only, 2026-12-09, between 10:40 and 12:30 Central.
 - **M33 — a customer does not tell the trailer.** Of 12,884 delivered loads first mirrored in 90 days, 12,626
   carry the assigned trailer's McLeod type (`Van` 10,484, `Reefer` 2,142). Customers whose loads ran on both
   types carry 11,750 of them, so the trailer a new load needs cannot be read from its customer's history.
+
+### 1.9 Pickup times, and what a rate per mile favours
+
+Production, read-only, 2026-12-10, our own loads of the last 90 days.
+
+- **M40 — appointments are mostly windows, and one arrival in six is outside its own.** Of 4,422 pickups whose
+  arrival is recorded, 761 (17%) had a single time and 3,661 a window, the middle window 8 hours long. On 3,622
+  the arrival is not the appointment itself; of those, 276 were more than an hour early and 374 more than an hour
+  late — 650, or 18%. *Caveats:* nothing says why — a truck that ran late and a broker who agreed to a new time
+  look the same; most recorded times are typed (M24); and these are McLeod's appointments after booking, not the
+  times a posting carried. It is a sign that times move, not a measure of how often a broker agrees.
+- **M41 — a bare rate per mile favours the shortest loads.** 4,301 loads on orders of one loaded movement, the
+  middle figure of each length set against loads of 800 miles or more. "Days" runs from first pickup arrival to
+  last delivery and leaves out the wait for the next load.
+
+| Billed miles | Loads | Line haul per loaded mile | The same with 113 empty miles added (M3) | Days |
+|---|---|---|---|---|
+| under 150 | 73 | 2.6 × | 1.4 × | 0.7 |
+| 150 – 299 | 331 | 1.6 × | 1.2 × | 0.9 |
+| 300 – 499 | 658 | 1.3 × | 1.1 × | 1.0 |
+| 500 – 799 | 952 | 1.1 × | 1.0 × | 1.2 |
+| 800 and more | 2,287 | 1 | 1 | 2.8 |
+
+  So counting the empty miles closes most of the gap and not all of it. *Caveat:* the 113 miles are the fleet's
+  mean in a straight line, not each load's own.
+- **M42 — how many loads a rung needs, rung by rung (DSW-M0, production, read-only, 2026-12-11).** Our own loads
+  of the 26 full weeks before that week, dated by first pickup, on orders of one loaded movement: 8,419. Cut as
+  D-DSW72 says: a load whose customer paid the same line haul on the same pair of states three or more times
+  within 45 days either side (M13's repeated amount) — 2,118 cut, 6,301 kept. The figure is the middle line haul
+  per **loaded** mile of a cell (rung, key, M41's length band) in a week, and the change is how far one week's
+  figure stands from the week before, by the loads in the thinner of the two weeks. Median change, then the
+  three-quarter point, then how many pairs of weeks:
+
+| Rung | Lengths | Under 5 loads | 5 – 12 | 13 – 25 | 26 – 50 | 51 and more |
+|---|---|---|---|---|---|---|
+| Fleet | each band | 20% · 44% · 19 | 16% · 18% · 8 | 9% · 15% · 23 | 5% · 8% · 43 | 3% · 6% · 32 |
+| Fleet | all | — | — | — | — | 2% · 4% · 25 |
+| Origin state | all | 16% · 28% · 608 | 11% · 20% · 230 | 4% · 9% · 58 | 4% · 8% · 17 | — |
+| Origin state | each band | 15% · 28% · 1,419 | 7% · 13% · 127 | 4% · 5% · 25 | one pair | — |
+| Delivery state | all | 16% · 29% · 635 | 10% · 18% · 244 | 9% · 12% · 47 | 6% · 9% · 23 | — |
+| Delivery state | each band | 15% · 28% · 1,513 | 10% · 17% · 96 | 8% · 12% · 27 | two pairs | — |
+| Pair of states | all | 13% · 26% · 1,287 | 4% · 14% · 28 | none | none | — |
+| Pair of states, 4 weeks | all | 13% · 26% · 1,393 | 10% · 17% · 49 | 11% · 13% · 14 | one pair | — |
+| Three-digit postal area, origin | all | 19% · 35% · 1,651 | 8% · 13% · 36 | none | none | — |
+| Three-digit postal area, delivery | all | 19% · 37% · 1,635 | 14% · 17% · 7 | none | none | — |
+
+  The origin state over all lengths repeats M17 (16%, 11%, 4%, 4% against 16%, 8%, 5%, 3%), so the two methods
+  agree. Of the 2,093 kept loads of the last eight of those weeks, the share whose cell held 13 loads or more in
+  its own week: the fleet 100% (98% in its own band); the origin state 38% (16% in its own band, 29% with
+  D-DSW118's borrowing); the delivery state 38% (13%, 25%); a pair of states 0% in a week and 9% over the four
+  weeks ending with it; a three-digit postal area under 1%. *What it means:* 13 loads is where the change falls
+  under about a tenth on every rung that reaches it; the postal rung never reaches it, and the pair of states
+  reaches it for one load in eleven only over four weeks, and is no steadier there than a state over one week;
+  both were dropped for Build 1 (ruled 2026-12-11).
+  *Caveats:* loaded miles only — a load's own empty miles are not held for the past, so the minimum is measured
+  again on all miles once LOG-4's empty legs exist (the DSW-S0 replay); the mix of customers still moves a
+  figure (M13); trailer type is not a dimension (M20, DSW-P0b).
+- **M43 — split orders are 2.1% of our loaded loads, and none has a pickup and a delivery on one row.** Of 8,779
+  loaded loads whose first stop fell in those 26 weeks, 188 are legs of an order of two or more loaded movements.
+  Each leg carries the order's whole total (D-RATE4), and in the mirror one leg holds only the pickups and the
+  other only the deliveries (270 of the 274 such legs in `load_charges` since March). So a rate per mile over
+  one leg is not a load's rate, and anything that joins a load's pickup to its delivery on one row (a lane, a
+  rung, LOG-4's loaded miles) drops them without saying so. M41 and M42 leave them out by counting orders of one loaded movement only.
 
 ---
 
@@ -677,6 +754,8 @@ or the question named.
 | X-18 | "Irreversible external writes require `second_approver`"; money defaults to a second approver (`AI-NATIVE-PLATFORM-PLAN.md:252-253`, `:267`) | D-DSW3 asks for one recorded approval on an irreversible write that may carry a rate | Q-DSW23 |
 | X-19 | Standard model processing was ruled for "the carrier's own operating data" (Q-AI9); return-to-duty is never exposed to an assistant (D-AI7) | a rate confirmation is a third party's document — broker staff names and phones, often the driver's name and cell, a signature, the agreed rate | ruled 2026-12-09 for rate confirmations in Shadow (Q-DSW24); D-DSW58 |
 | X-20 | The broker-mail worker stores no attachment but a revised rate confirmation for an open lumper case, and keeps text 7 days (D-BMW6, D-BMW8) | flow B must keep the rate confirmation behind every draft a person acted on, as evidence | Q-DSW2, ruled 2026-12-09; D-DSW56 |
+| X-21 | D-BMW9: load offers in a dispatcher's mail are kept as a kind only and not queued (`BROKER-MAIL-WORKER-PLAN.md:155`) | RES-29 reads such a message as a load (D-DSW114), on the owner's direction of 2026-12-10 | that plan's own change, proposed as D-BMW23 in pull request 3273 and not merged on 2026-12-10 (O3) |
+| X-22 | D-S360-10: "a model reads documents and may later reorder what code already passed" | JDG-3 also suggests searches, inside bounds code sets (D-DSW113) | the owner's direction of 2026-12-10; the inventory's wording is his to widen |
 
 ### 3.3 Two plans, one thing — who owns it
 
@@ -684,9 +763,9 @@ or the question named.
 |---|---|---|---|
 | O1 | Reading a rate-confirmation PDF | the lumper plan; the broker-mail worker plan (D-BMW6) | one profile in document reading, built by whichever step lands first and reused |
 | O2 | Matching a broker's number to a load | the broker-mail worker plan (D-BMW3) | the broker-mail door; DSW-B2 reuses it |
-| O3 | Load offers that arrive by e-mail (1,401 in 7 days, that plan's F6) | D-BMW9 keeps them "as a kind only" for load sources | this plan, as one more source in DSW-S6; nobody owned it |
+| O3 | Load offers that arrive by e-mail (1,401 in 7 days, that plan's F6) | the broker-mail worker plan: D-BMW9 today, and in its open pull request 3273 an offer reader (BM-W5) that writes each offer to `mail_offers` (D-BMW23, step BMW-23) | **read once, by the broker-mail plan**; RES-29 is that reader seen from here, and this plan reads its records as one more source (DSW-S8). Two things flow A needs from it: what the message says of its times, and the terms LOG-18 found in it, since the text itself is not kept |
 | O4 | The board's free time; trailer type; finding a truck for an uncovered load | the dispatch board plan (Q-DB4, its uncovered-load step); the McLeod field-gap plan (D-FG12) | those plans; this one waits |
-| O5 | Trip cost, and rate per mile | `TRUCK-DRIVER-PNL-PLAN.md`; D-RATE5 | those definitions; LOG-5 and MKT-1 use them |
+| O5 | Trip cost, and rate per mile | `TRUCK-DRIVER-PNL-PLAN.md`; D-RATE5 | those definitions; MKT-1 uses them, and LOG-5's order follows D-DSW69 |
 | O6 | The McLeod write pipeline and its transport | the API Kit plan | that plan; this one adds two operations |
 | O7 | The engine findings of §5.9, and where the three flows are listed | the orchestrator plan, which has no entry yet | its coordinator |
 | O8 | The weekly brief (MKT-9) | the briefings of the insights module | that module sends it |
@@ -705,8 +784,8 @@ or the question named.
   (D-DSW73): signals, research, logic and checks are code, and their state is the flow record (D-DSW19) and the
   draft. Each step reads the orchestrator's switches for its flow before it acts (D-DSW64), by the function and
   the rule the runner itself uses (E37), so the global switch and the runbook stop these flows as they stop
-  every worker (§16.1). In Build 1 the engine's runner is asked for nothing. Later it is asked for a judge's
-  conversation, which no flow waits for (D-DSW89), and — if Q-DSW17 is ruled that way — to carry an act. Why: the runner carries one conversation about one vehicle, one run after another (E3,
+  every worker (§16.1). In Build 1 the engine's runner is asked for nothing; flow A's judges are single calls made by the job (D-DSW115). Later it is asked for flow C's
+  judge's conversation, which no flow waits for (D-DSW89), and — if Q-DSW17 is ruled that way — to carry an act. Why: the runner carries one conversation about one vehicle, one run after another (E3,
   E27). Booking a load has no conversation at all; carried whole as a run it needed the engine to learn a
   document as a subject, an approval that wakes a run, a second action fed by the first, and a second runner
   beside ranking — four changes to the engine that serve nothing else. This was put to the owner on 2026-12-09
@@ -734,8 +813,8 @@ or the question named.
   after 360 has looked the order up in McLeod. Before every `order_create`, 360 searches McLeod for an order that
   already carries this customer and this reference; how that search is keyed is U5.
 - **D-DSW6. AI reads and judges; code checks and writes.** The model reads the rate confirmation and a
-  posting's free text and, once a judge is used, may reorder the loads and the truck that code chose (D-DSW89);
-  where to search is computed (D-DSW21). Code owns everything that has
+  posting's or an offer's free text and, once a judge is used, may add searches inside the bounds code sets (D-DSW113) and
+  reorder the loads and the truck that code chose (D-DSW89). Code owns everything that has
   a right answer: hours-of-service arithmetic, equipment and endorsement fit, weight, appointment feasibility,
   distances, sums, duplicates, and every figure a person sees (the rule D-ORC52 and D-ORC70 set for a
   worker's message, applied here to every figure on a screen: slots filled by code, never text the model wrote).
@@ -785,16 +864,18 @@ or the question named.
   are pure — no reads, no clock, no randomness — the rule the hazmat engine already lives under. A check (layer
   5) is named research units read again, then the same pure rule (D-DSW22, D-DSW40).
 - **D-DSW17. Smaller units do not mean more AI.** A chain of AI steps multiplies their errors: five steps that
-  are each right 95 times in 100 are right together 77 times in 100. So AI sits in exactly four units of the three flows — two
-  readers and two judges — and every other unit is code with one right answer. A reader asks one question of one
+  are each right 95 times in 100 are right together 77 times in 100. So where AI was added on 2026-12-10
+  (D-DSW110) it stands beside the code and not in line with it: take any judge away and the flow still finishes.
+  AI sits in seven units of the three flows — three readers (RES-9, RES-10, RES-29) and four judges (JDG-1 –
+  JDG-4) — and every other unit is code with one right answer. A reader asks one question of one
   piece of outside text through one forced tool call, and its own code check drops whatever is not found in that
-  text. A judge chooses among candidates that code prepared and names them by id; it never writes a load's
-  field, a figure or a place. Two more model calls exist and are counted here so that nobody
-  finds them later: the weekly brief (MKT-9), a fifth AI unit that sits outside every flow; and document
-  reading's page classifier, which flow B needs to learn the class "rate confirmation" — a model call in the
-  flow, though not a new unit. Model calls per flow: A — one reader
-  call per outside posting still standing, and one conversation once its judge is used; B — the classifier and
-  two reads; C — one conversation once its judge is used. On our own open loads flow A makes no model call.
+  text. A judge chooses among things that code prepared and names them by id; it never writes a load's
+  field, a figure or a place. Three more model calls exist and are counted here so that nobody
+  finds them later: the weekly brief (MKT-9) and the learning coach (MKT-14), which sit outside every flow and make
+  nine AI units in all; and document reading's page classifier, which flow B needs to learn the class "rate
+  confirmation" — a model call in the flow, though not a new unit. Model calls per flow: A — at most one for the
+  searches, one reader call per outside posting still standing (an offer in mail is read once, as it arrives), one for the pros and cons and one for the
+  order; B — the classifier and two reads; C — one conversation once its judge is used. On our own open loads flow A reads no outside text.
 - **D-DSW18. "Unknown" is an answer, and the flow stops on it.** Every research output is a value or
   `{ unknownWhy }`, the shape the repair research already uses (`packages/shared/src/ops/playbooks/repairsTools.ts`,
   D-RW12). A rule that needs an unknown fact answers no (D-DSW14). A flow whose required unit answered unknown
@@ -810,11 +891,11 @@ or the question named.
   record (E2). Booking hands its draft to truck planning the way tires hand a case to
   repairs: a pure shared contract, and the next flow's detector reading the record. No unit asks a model twice,
   and no run starts a run.
-- **D-DSW21. Where to search is computed, not judged, in stage 1.** LOG-1 builds the search plan from
-  the truck's free place and time, the hours, the trailer and the driver's booked time off. An AI strategist in
-  front of the search would be one more AI unit and a second AI step in one flow (D-DSW17). It is added only if
-  Shadow gives the number that argues for it: the share of turns in which the load the dispatcher really booked
-  lay outside what LOG-1 searched.
+- **D-DSW21. The first search is computed; a strategist may add to it.** LOG-1 builds the base search from
+  the truck's free place and time, the hours, the trailer and the driver's booked time off, and it always runs. The
+  strategist (JDG-3, D-DSW113) was to wait for a number from Shadow; the owner asked for it on 2026-12-10, so it is
+  built beside LOG-1 and unused first, and that number is what switches it on: the share of turns in which the load
+  the dispatcher really booked lay outside what LOG-1 searched and inside what the strategist would have.
 - **D-DSW22. A check is independent by its inputs, and the plan says so.** Layer 5 reads the facts again at
   check time and runs the rules again. That catches a stale input, a posting that changed and a judge that
   altered the list. It does not catch a mistake inside a rule, because it is the same rule; the rule's own
@@ -826,7 +907,7 @@ or the question named.
 **How the flows run, and what they do when something fails.**
 
 - **D-DSW27. The flow is a worker job, not an engine tick** (E14), in the dispatch lane (D-DSW73). Every layer
-  runs in a job that writes the flow record. Where a judge is used, the job opens one engine run for it when the
+  runs in a job that writes the flow record. Flow A's judges are calls the job makes (D-DSW115). Where flow C's judge is used, the job opens one engine run for it when the
   record is ready and marks it due; that run's `gather` reads the record and returns a projection small enough
   for E18, and its answer comes back to the job (D-DSW89).
 
@@ -855,8 +936,8 @@ or the question named.
 - **D-DSW33. No source is read on a timer.** A shown proposal carries the time of its last check and is checked
   again when a dispatcher opens the drawer, at most once per freshness window. SIG-6 keeps only "the truck got
   a next load". This is D-DSW9 applied to SIG-6, CHK-5 and MKT-2.
-- **D-DSW34. Searches are counted, per source, per company, per day, in code** (M19). SIG-1 searches once per
-  truck turn and only in office hours until U19 says who works nights and weekends; SIG-2 is on demand; at the
+- **D-DSW34. Searches are counted, per source, per company, per day, in code** (M19). SIG-1 starts one search plan per
+  truck turn — LOG-1's search and any the strategist adds, each counted — and only in office hours until U19 says who works nights and weekends; SIG-2 is on demand; at the
   budget SIG-1 stops first. Each budget is the number in that source's written terms (U14 – U17), never ours.
 - **D-DSW35. Cheap rules before the AI reader; research before the logic that reads it.** §5.7's drawings
   follow it.
@@ -977,7 +1058,7 @@ or the question named.
   removed (E22). Never a driver's file fact, pay, return-to-duty status or home postal code: a pass or fail, a
   distance, a yes or no instead. Never a reason a person typed on an override or a block list. The closing
   words of a run that read outside-derived facts are assembled by code (E23, EF10). Planted instructions are
-  part of both judges' fixtures.
+  part of every judge's fixtures.
 - **D-DSW59. A mailbox attachment is fetched only after code says it is worth fetching** — the tests
   of D-DSW97: a mailbox that carries the purpose, an outside sender, and a rate-confirmation subject or a match
   to a load by the broker's number or to a booking a person marked. Of such a message only a PDF inside the
@@ -1045,12 +1126,18 @@ or the question named.
   dispatcher uses instead of hoping the system notices; the engine's hold-out list is the admin's and is not
   it. A dismissal with a reason acts too: "driver refused" and "broker no good" keep the same load, and that
   broker's postings, off that truck for a time (§17).
-- **D-DSW69. Ranking does not rest on the posted rate.** Many postings carry none, a posted rate is an opening
-  offer, and the highest ones include the lures (D-DSW48). LOG-5 computes revenue per day of truck time as
-  well as per mile — a short load that uses up a day, or a Friday pickup for a Monday delivery, is seen for
-  what it costs. When no rate is posted the code rule orders by fit and empty miles and says "no rate posted".
-  The share of postings with no rate, and posted against signed rate for the same load, are measured in Shadow
-  (U56).
+- **D-DSW69. Loads are ordered by rate per mile, all miles counted** (rate per mile is the owner's word, 2026-12-10, in place of revenue per day; counting the empty
+  miles and the guard below were put to him and are in what he said yes to). LOG-5 divides the rate by the empty miles to the pickup plus the loaded miles. **One guard:** each
+  load is compared with our own loads of about the same length on that same basis, and the order is by how far it
+  stands above or below them — because a bare rate per mile would favour the shortest loads
+  (M41). Where a length has too few loads to compare with, it borrows from the next longer length (D-DSW118). Our own open loads still come
+  first (D-DSW66). The comparison only orders: it is not shown as a benchmark, which has D-DSW72's cuts to meet,
+  and a figure resting on our own paid rates is shown as Q-DSW16 says. Days of truck time are shown beside each
+  load and order nothing. Three things the order must not do. Reward a lure: a rate far above the lane's band is a
+  warning to verify, and lifts a load no higher than the top of the band (D-DSW48). Guess a missing rate: such a
+  load is ordered after the rated ones by fit and empty miles and says "no rate posted". Treat the posted rate as
+  agreed: the share of postings with no rate, and posted against signed rate for the same load, are measured in
+  Shadow (U56).
 - **D-DSW70. "Cleared for dispatch" is one fact, and its reason is not dispatch's to see.** The gate that
   exists is `returnToDutyBlocked` (`apps/api/src/modules/loads/dispatchToDriver.ts:134`; rule in
   `packages/shared/src/returnToDuty.ts`), and LOG-3 uses it as it stands: a yes or a no, the reason hidden from
@@ -1068,7 +1155,12 @@ or the question named.
   not delivery; it is per trailer type, so none reaches LOG-5 until DSW-P0b says what each trailer is (M20);
   and it is per length of haul, because a rate per mile falls with distance. DSW-M0 counts what is left on each
   rung after those cuts, and also on a rung of three-digit postal areas, which `load_stops` can give without
-  any licence. If too little is left the screen says "no benchmark". Known dates — produce seasons, the
+  any licence. **Both finer rungs were tried and failed** (M42, 2026-12-11).
+  - Under 1% of our loads sit in a postal area with 13 loads in a week.
+  - A pair of states has 13 for none in a week, and for 8.6% over four weeks, where it is no steadier than a
+    state over one week.
+
+  Neither is a rung in Build 1, and neither is to be tried again without new freight to stand on. If too little is left the screen says "no benchmark". Known dates — produce seasons, the
   inspection week, holidays — are entered by the dispatch manager as dated overrides, not written here from
   memory.
 
@@ -1113,7 +1205,8 @@ or the question named.
   running is not interrupted; it ends within its 120 seconds.
 - **D-DSW78. Everything that spends has its own ceiling, and nothing is estimated here.** The model budget is
   one pool (E32), so without a share of its own this plan's turns could push idling, tires, repairs and broker
-  mail onto their code rules for the rest of a day: a share per playbook is EF4. The posting reader has a cap
+  mail onto their code rules for the rest of a day: a share per playbook is EF4. The posting reader, the offer reader and each of flow A's
+  judges has a cap
   of calls per company per day in code. The rate-confirmation profile sets document reading's monthly token
   budget, which that module already enforces (`document-reading/read/executeRead.ts:273`, `:304`). Routing is
   asked only for the top few loads by our own estimate, with a daily cap. What all of it costs is measured per
@@ -1185,7 +1278,7 @@ or the question named.
   switch off, then the reconcile, then the code.
 - **D-DSW87. Three small limits that bite silently.** RES-14 asks routing for the summary only and keeps miles
   and minutes in its own small table by rounded origin and destination; the existing route cache writes a
-  geometry row per route and would fill with rows that never repeat. A judge is given no more candidates than
+  geometry row per route and would fill with rows that never repeat. JDG-2 is given no more candidates than
   fit the engine's 4 KB step record (E18), so every turn can be reviewed afterwards. Every read of many rows is
   paged with the shared helpers (`packages/shared/src/paging.ts:32`, `:110`): the API returns a thousand rows at
   most, and a long id list fails the request; a test with 1,001 postings and 400 ids proves it.
@@ -1199,13 +1292,14 @@ or the question named.
   of that unit. Two things are doubled on purpose, each a place where one method can be talked out of the truth:
   a posting's requirements are read by a model and by a list of terms, and the hard rules take both (RES-9,
   LOG-18); a rate confirmation is read twice and compared with its own text layer (RES-10, CHK-9). Nothing else
-  is done twice. By this rule the plan holds 75 units — 53 in stage 1, 13 in stage 2, 9 in the market layer —
+  is done twice. By this rule the plan holds 82 units — 59 in stage 1, 13 in stage 2, 10 in the market layer —
   and the first build needs about 30 of them (D-DSW91).
 - **D-DSW89. Code ranks; a judge has to earn its place.** Every flow is complete without a model's judgement:
   loads are ordered by the code rule of D-DSW69, and a truck is chosen as the candidate with the fewest empty
-  miles that leaves booked time off intact. JDG-1 and JDG-2 are built after their flow runs, and join it unused
+  miles that leaves booked time off intact. The judges join their flow unused
   (D-DSW43): they answer in Shadow beside the code rule, and are switched to used only when their order was
-  nearer to what the dispatchers booked than the code rule's, on the orchestrator's bar (D-DSW12). When a judge
+  nearer to what the dispatchers booked than the code rule's, on the orchestrator's bar (D-DSW12). JDG-3 orders no loads and is switched on D-DSW21's number; JDG-4 when JDG-1's order is nearer with it than without (§5.8). JDG-1 starts
+  beside the code rule in Build 1 (D-DSW110); being watched early does not lower the bar it must clear. When a judge
   is used and does not answer inside the job's deadline, or its answer fails CHK-2, the code rule's order is
   shown and the flow record says so. So no proposal waits for the runner, and a model outage lowers the quality
   of an order and stops nothing.
@@ -1226,10 +1320,12 @@ or the question named.
   next is switched on, though code for a later one may be written while an earlier one runs in Shadow.
   **Build 1, nothing shown and nobody outside needed:** the thin path (DSW-F2); flow B in Shadow to the
   would-be draft; flow A in Shadow on our own open loads, ordered by code. About 30 units, one of them AI
-  (RES-10). **Build 2, shown to the pilot's dispatchers:** drafts they can read and correct; our own open loads
+  (RES-10). **Beside Build 1, in Shadow and not part of its bar** (D-DSW110): the market layer's first figures
+  (DSW-M0, DSW-M1), the load ranker and the strategist watching unused (DSW-J1, DSW-J3), and load offers read from
+  mail (DSW-S8). **Build 2, shown to the pilot's dispatchers:** drafts they can read and correct; our own open loads
   in the truck's drawer; a truck proposed on each draft by code. **Build 3, the outside parties:** the write to
-  McLeod; the first outside source with its reader and broker checks; the market benchmarks that an outside
-  posting is compared with. **Build 4, judgement:** JDG-1 and JDG-2 (D-DSW89). **Parked** — designed here and
+  McLeod; the outside sources with their reader, the flexible times, the analyst and the broker checks.
+  **Build 4, judgement:** the judges switched to used, each on its own record (D-DSW89), and the learning coach. **Parked** — designed here and
   not started until Build 3 has met its bar: stage 2 (§13) beyond its read-only counts, the rest of
   the market layer and its brief (§15), stages 3 and 4 (§14). The thin path comes first of all: before any unit is wired into a flow in its full form, each flow runs end to end against the simulators (D-DSW84) — in containers on a build machine, then on staging — with the simplest honest
   version of every unit — a document in, a draft, an approval, a simulated order, the read-back, the reconcile,
@@ -1314,7 +1410,7 @@ or the question named.
   (D-DSW92), in the order that would return the most trucks.
 - **D-DSW99. Build 1 buys and calls no geocoder.** A load's stops come with McLeod's coordinates (E46). A
   driver's home is placed at the centre of its city, from the open city table 360 already holds; no address
-  of a driver leaves 360 (D-DSW58). An outside posting's city, in Build 3, is placed the same way. No HERE
+  of a driver leaves 360 (D-DSW58). The city of an outside posting, or of an offer in mail, is placed the same way. No HERE
   geocode is stored by these units and none reaches a model (D-DSW10). Routing asks for distance and time
   only, which the request builder is taught in DSW-S2, with a time limit on the call (E31, E46).
 - **D-DSW100. A current mirror is something 360 can see, not something it supposes.** Nothing tells a quiet
@@ -1336,13 +1432,95 @@ or the question named.
   record, the thin path in containers and then on staging, the readers, the rules, the hours model with its
   replay, the rate-confirmation profile, the door for real rate confirmations, and both flows in Shadow (§9).
 
+**Finding better loads** (owner, 2026-12-10; numbers 102 – 109 are left to the branches now building).
+
+- **D-DSW110. Load finding is the centre of this plan, with seven units more.** The owner is right that the weight
+  was on the truck: of the fifteen research units seven study the truck and its driver and five the load, and the
+  ranker and the market figures came last. Checking the truck stays, because a load the truck cannot legally take
+  is not a good load; it is done once per search and is not added to. Added: RES-29, RES-30, LOG-19, LOG-20,
+  JDG-3, JDG-4, MKT-14 — four of them AI. Moved earlier: JDG-1 and the market layer's first figures. RES-9 also
+  reads what a posting says about its times. Miles, rates, hours and every legal rule stay code (D-DSW6).
+- **D-DSW111. A posted time is a starting point; the law is not.** For an outside posting or an offer, LOG-19
+  gives one of three answers. **Fits** as posted. **Fits if moved**: LOG-17 passes at another pickup or delivery
+  time inside the reach of §17, and LOG-19 names the stop, the direction and the smallest move that passes.
+  **Cannot**: no time inside the reach passes. Only the times move: the hours, the rests and every other rule of
+  LOG-3 are the same at the moved time, and the driver's hours are never stretched. A load that fits if moved is
+  shown as that, with the question to ask (LOG-20), ordered after a load that fits as posted at the same rate. It
+  is never presented as bookable, and it opens no door later: an assignment is checked against the times on the
+  rate confirmation (CHK-4, before ACT-6). Where the posting says its times are firm, they do not move. For our own
+  loads the appointment is already made and this does not apply. The dispatcher records the broker's answer with
+  one tap — moved, to when, or firm — and RES-30 reads those answers back.
+- **D-DSW112. Nine outside sources, one contract.** §5.11 lists them. A source with no connection offered to us is
+  not read by a robot signed in as a dispatcher (D-DSW9); its loads come through the mail. The same load from
+  several sources is one load that names each place and rate it was posted at (LOG-2, D-DSW48's rule on conflicts
+  unchanged).
+- **D-DSW113. The strategist adds searches and takes none away.** JDG-3 is given LOG-1's search, the truck's
+  facts as D-DSW58 allows them, the market layer's positions by area, and a list of further searches that code
+  made possible — a wider circle, an earlier or later pickup, toward home, toward an area our trucks leave
+  quickly. It returns the ids of those worth running, in order. Code runs them inside the source's own budget
+  (D-DSW34) and stops when it ends. It is asked once. When it
+  does not answer, LOG-1's search is the search.
+- **D-DSW114. Load offers in dispatchers' mail are a source, and are read once.** The broker-mail plan reads a
+  message and keeps the record (O3); flow A reads the record as one more source, so one message never meets two
+  models. RES-29 names that reader here because flow A rests on it. It reads the seven mailboxes already read;
+  D-DSW7 and D-DSW47's sender facts hold, and nothing answers an offer (D-DSW13). What is shown is kept as
+  D-DSW56 (b). The other eleven mailboxes are added as the owner approves each address (that plan's BMW-11).
+- **D-DSW115. Flow A's judges are single calls, not conversations.** JDG-1, JDG-3 and JDG-4 each make one forced
+  tool call over a projection the job prepared, as the readers do, with a time limit; no engine run is opened and
+  nothing waits for the runner. That is what lets them start in Build 1, where no dispatch key is listed
+  (D-DSW96), and it needs neither EF4 nor EF10: their spending has its own cap (D-DSW78), and the only text they
+  return is ids. Each has its own fixtures under the fixtures gate and its baseline in its PR (EF7). What a judge
+  may read is D-DSW58's, the bar for "used" is D-DSW89's, and CHK-2 tests every answer. JDG-2 stays a
+  conversation.
+
+**The build coordinator's rulings, 2026-12-11.** The owner, on splitting Build 1 across parallel chats (words
+unchanged): *"if you notice something is wrong or we have gaps, blockers or Assumptions in plan make decission
+based on research, analysis and best enterprise grade practices."* The coordinator rules below on that authority.
+Nothing that spends money, needs a signature the law asks for, or writes to McLeod is ruled this way; those stay
+the owner's (Q-DSW19, Q-DSW26, Q-DSW33 (2), Q-DSW34). The owner may reverse any of these, and each says what
+reversing it costs.
+
+- **D-DSW116. No OCR in production in Build 1 (closes Q-DSW37 as its answer (b)).** DSW-R0 measured a read that
+  runs OCR at well over the about 2 GB production has free (E35), and a read of a PDF's own text layer well
+  inside it. Flow B in Build 1 reads born-digital rate confirmations from their text layer, and a document with
+  no text layer is counted (U66) and left for the dispatcher, as today. The server is not resized (the build's
+  standing limit). Reversed by Shadow's count: if U66 shows scans are a share worth reading, the owner is asked
+  for production one size larger (about $49 a month, Q-DSW33 (2)), and nothing built here changes.
+- **D-DSW117. A unit's payload is kept 30 days (closes Q-DSW38 as its answer (a)).** The run row stays for ever
+  (D-DSW102); its input and output are what a replay of a disputed proposal needs, and a dispute about a load
+  is raised within its billing cycle. 30 days also bounds the largest of the new tables (§17's rows a day).
+  Reversed by a longer number in the purge's table, with no migration.
+- **D-DSW118. A length band with too few loads borrows from its neighbour, never from the bare figure.**
+  D-DSW69 said such a load is ordered by its bare rate per mile. That puts two different measures in one list —
+  a ratio to a band for some loads, dollars a mile for others — and a list sorted on two measures has no
+  meaning. So a band with fewer loads than the rung's minimum (§17, "Loads a rung needs") is merged with the
+  next longer band, then the next, until it has enough; the longest band, having no longer neighbour, borrows
+  from the next shorter (RULES, 2026-12-11); the merge is recorded on the load. Only when our whole
+  history of that basis is too thin does the search fall back to the bare figure, and then for every load in it.
+- **D-DSW119. The reach of a moved time is chosen from data, not before it (Q-DSW40 stays open, and blocks
+  nothing).** LOG-19 already names the smallest move that passes. In Shadow it computes that move up to 24 hours
+  either way and records it, so every reach the owner might choose can be counted on the same week without
+  running anything again. Q-DSW40 is answered at DSW-S5's gate from that count, M40 and U71. One calendar day was
+  a guess: M40's middle window is 8 hours, and a reach three times that would mark most loads "fits if moved".
+- **D-DSW120. A judge that is a single call carries three things in its first PR.** Its folder in the fixtures
+  gate (EF7) with planted instructions; a calls-a-day cap in code, set at the number of truck turns a day the
+  flow can start (M27) and no higher; and its own row in the spending record, so Q-DSW33 (2) can be put with a
+  measured figure. DSW-J1 and DSW-J3 are gated on these as well as on their steps.
+- **D-DSW121. Numbers are given out by the coordinator.** Migration numbers, and D-DSW, Q-DSW, U, M and E
+  numbers, are allocated on the build board before a branch uses them, because two plans' chats race for the
+  same next number (the gaps at D-DSW102 – D-DSW109 and Q-DSW37 – Q-DSW39 are such branches). A block of
+  migration numbers is not reserved: the merge lane refuses a migration numbered below main's, so a block taken
+  by one plan would push every other plan's open migration above it. A migration takes the next number free on
+  main and on the other plans' boards when it is pushed, and one that waits for its merge is renumbered by the
+  coordinator.
+
 ---
 
 ## 5. The units, layer by layer
 
 Kinds. **code**: reads our own tables or an outside API, and has one right answer. **pure**: no reads, no clock,
 no randomness. **AI reader**: one forced tool call over one piece of outside text, with a code check on what
-comes back. **AI judge**: one conversation in one engine run (E1). **executor**: an action in the capability
+comes back. **AI judge**: for flow A one forced tool call over a projection (D-DSW115); for flow C one conversation in one engine run (E1). **executor**: an action in the capability
 registry. "Stands on" names what exists today; "new" means nothing does.
 
 **What counts as a unit** (D-DSW88). Its own input, its own output, its own tests; and one fact has one unit
@@ -1376,27 +1554,31 @@ Every output is a value or `{ unknownWhy }` (D-DSW18). Units of one flow run at 
 | RES-6 `unit_shop` | code | PM due, open work orders, annual inspection, out of service | the unit is not matched in FleetPal | `readUnitMaintenance` |
 | RES-7 `booked_state` | code | the truck's next commitment: a load in McLeod, a draft or proposal a person confirmed, or a hold a person placed (D-DSW68) | the mirror itself is stale (U46). Otherwise never: "nothing next" is an answer, and M4/M5 say how often McLeod alone gives it wrongly | the mirror, and drafts and proposals a person confirmed (D-DSW29) |
 | RES-8 `source_<name>` | code, one unit per source | the postings that answer a search plan, each with the time it was read. The first source is our own: McLeod's open loads with no truck (`source_own`, D-DSW66) | that source failed or refused; the other sources carry on | for `source_own`, a reader in `loads` that lists what the board only counts, by the board's own rule (E49); new for the rest (research doc §3.2) |
-| RES-9 `posting_reader` | AI reader | a posting's free text as typed requirements (tarps, team, TWIC, "no reefers"), each with the words it was read from | the read failed, and the posting is then dropped (D-DSW36). "States none" is an answer, not an unknown; a requirement whose words are not in the posting is dropped by code | new; the ads Researcher's pattern (E10) |
+| RES-9 `posting_reader` | AI reader | a posting's free text as typed requirements (tarps, team, TWIC, "no reefers") and what it says of its times (firm, flexible, first come first served, open around the clock), each with the words it was read from | the read failed, and the posting is then dropped (D-DSW36). "States none" is an answer, not an unknown; a requirement whose words are not in the posting is dropped by code | new; the ads Researcher's pattern (E10) |
 | RES-10 `rate_confirmation_reader` | AI reader, two independent reads | the document's fields, each with its place on the page: the carrier named; broker, its number and its own load number; each stop's place, appointment or window, pickup and delivery numbers; commodity, weight, pieces, temperature; equipment; rate and each accessorial; free time, detention and what the paper says about them; tracking required or not; truck, driver and trailer if named | the two reads disagree on that field | document reading; a new profile (DSW-B1) |
 | RES-11 `mcleod_lookup` | code | customer codes, location codes, orders that already carry a reference; whether a stop's place is new for that customer; and the booking a person marked that the document matches, or none (D-DSW29, D-DSW47) | no match, or more than one | the mirror; 360's own proposals, drafts and holds; later the API's own reads |
-| RES-12 `lane_history` | code | for one load: our own loads on this lane and for this customer, and what they paid; and, once the market layer exists, what it holds for this lane and this delivery area — the band, the trend, how our trucks get out of that area, an outside figure where one is licensed (§15). It reads them; it computes none of them (D-DSW41) | the lane has too few of our loads in the window (M12) | the mirror; `load_charges` (M10); the market memory |
+| RES-12 `lane_history` | code | for one load: our own loads on this lane, for this customer, and of about the same length on all miles counted, and what they paid (the length is what D-DSW69's order compares with); and, once the market layer exists, what it holds for this lane and this delivery area — the band, the trend, how our trucks get out of that area, an outside figure where one is licensed (§15). It reads them; it computes none of them (D-DSW41) | the lane has too few of our loads in the window (M12) | the mirror; `load_charges` (M10); the market memory |
 | RES-13 `broker_file` | code | broker authority, its age and bond; the broker's contact of record; our own history with the broker, and whether we have hauled for it before — the only sign of being set up with a broker that 360 holds (M23, U52) | the FMCSA lookup is not set up (U18); the broker cannot be identified (U23) | new |
 | RES-14 `route` | code | routed miles and drive time for one leg | routing failed | HERE; never given to a model (D-DSW10) |
-| RES-28 `sender_identity` | code | for a mailed document: whether this customer has written from this sender's domain before — its own row per customer and domain, since envelopes are kept 14 days (E42) — and, once the reader may ask for a message's headers, the mail's authentication verdict and From against Reply-To (D-DSW47) | the headers are not read yet (U50): the verdict is unknown and the draft unverified | new; the broker-mail door's envelopes |
+| RES-28 `sender_identity` | code | for a mailed document, or an offer in mail: whether this customer has written from this sender's domain before — its own row per customer and domain, since envelopes are kept 14 days (E42) — and, once the reader may ask for a message's headers, the mail's authentication verdict and From against Reply-To (D-DSW47) | the headers are not read yet (U50): the verdict is unknown and the draft unverified | new; the broker-mail door's envelopes |
+| RES-29 `offer_reader` | AI reader, built once, in the broker-mail plan (O3) | a load offer in a dispatcher's mail as one or more loads, which this plan puts in the one contract: the fields, what it says of its times, and the requirement terms found (D-DSW114) | the read failed, or the message states no load | the broker-mail plan's offer records, not built |
+| RES-30 `time_flexibility` | code | for this broker, and for this location: how often a time was moved when a dispatcher asked, in which direction and how far | nobody has asked this broker or at this place yet — which is every broker on the first day | new; the dispatchers' recorded answers (D-DSW111) |
 
 ### 5.3 Layer 3 — logic (pure)
 
 | Unit | Computes | From |
 |---|---|---|
-| LOG-1 `search_plan` | where, when and how far to search: the pickup area and window from the free place, the free time and the hours; the trailer type; a pull toward home when booked time off is near (D-DSW21) | RES-1, 2, 3, 5 |
-| LOG-2 `normalise_dedupe` | one `ExternalLoad` per real load across the sources | RES-8 |
-| LOG-3 `eligibility` | for one truck and one load — a pair — and each rule of the table below: pass, fail or unknown, with the fact it used or lacked (D-DSW98). Flow A gives it one truck and many loads; flow C gives it one load and every free truck, and the trucks that pass are that load's candidates. A rule is a row of that table with its own tests, not a unit of its own (D-DSW88) | RES-2, 3, 4, 6, 7, 9, 13; LOG-4, 17, 18 |
+| LOG-1 `search_plan` | where, when and how far to search: the pickup area and window from the free place, the free time and the hours; the trailer type; a pull toward home when booked time off is near (D-DSW21); and the list of further searches the strategist may choose from, with their areas' market positions (D-DSW113) | RES-1, 2, 3, 5; the market memory |
+| LOG-2 `normalise_dedupe` | one `ExternalLoad` per real load across the sources | RES-8, 29 |
+| LOG-3 `eligibility` | for one truck and one load — a pair — and each rule of the table below: pass, fail or unknown, with the fact it used or lacked (D-DSW98). Flow A gives it one truck and many loads; flow C gives it one load and every free truck, and the trucks that pass are that load's candidates. A rule is a row of that table with its own tests, not a unit of its own (D-DSW88) | RES-2, 3, 4, 6, 7, 9, 13, 29; LOG-4, 17, 18, 19 |
 | LOG-4 `trip_math` | empty miles, loaded miles and drive time for each leg — first on 360's own estimate, then on routed figures for the loads still standing. When the truck arrives, and what hours are left, is LOG-17's: an arrival on a trip longer than a shift cannot be computed without the rests | RES-1, 14 |
-| LOG-5 `economics` | revenue per total mile and per day of truck time (D-DSW69), placed in the lane's band where the market layer has one (§15.3). In stage 2 it also takes off what the trip costs — fuel, tolls, driver pay — each part marked counted or not counted | LOG-4, LOG-17; RES-12; in stage 2 RES-23 – RES-25 |
+| LOG-5 `economics` | the rate per mile over empty and loaded miles together, set against our own loads of about the same length, which is what orders (D-DSW69); days of truck time, shown only; placed in the lane's band where the market layer has one (§15.3). In stage 2 it also takes off what the trip costs — fuel, tolls, driver pay — each part marked counted or not counted | LOG-4, LOG-17; RES-12; in stage 2 RES-23 – RES-25 |
 | LOG-6 `home_fit` | where and when the load leaves the driver, against home and booked time off | RES-5; LOG-4, LOG-17 |
 | LOG-7 `order_match` | the broker as one McLeod customer; each stop as one McLeod location; or "not matched" | RES-10, 11 |
 | LOG-17 `hos_trip_plan` | the trip's timeline by the written model of §5.10 (D-DSW67): when each driver reaches each stop with the rests the rules require, whether that is inside each appointment window, and the hours left after delivery; the facts it could not use are named. Time at a stop is measured (M31), and replaced by the facility's own wait once RES-17 exists | RES-3; LOG-4. The safety office's signature before anything is shown |
-| LOG-18 `requirement_terms` | a fixed list of terms and patterns over a posting's whole text and fields — hazmat and its short forms, a UN number, placard, tanker, TWIC, port, team, tarp. The hard rules take what this finds **and** what RES-9 found, so a reader that was talked out of a requirement cannot lose it | RES-8 |
+| LOG-18 `requirement_terms` | a fixed list of terms and patterns over a posting's whole text and fields — hazmat and its short forms, a UN number, placard, tanker, TWIC, port, team, tarp. The hard rules take what this finds **and** what RES-9 found, so a reader that was talked out of a requirement cannot lose it. For an offer in mail it runs where the text is, as the offer is read (O3) | RES-8, 29 |
+| LOG-19 `time_match` | for an outside load: fits as posted, fits if moved — which stop, which way, the smallest move — or cannot (D-DSW111) | LOG-17, run at the posted times and at the moved ones; RES-9, RES-29 |
+| LOG-20 `call_guide` | what to ask the broker, from a fixed set of sentences with slots: the time to ask for, the rate where none is posted, a requirement the posting leaves unclear | LOG-19; RES-9, 13, 30 |
 
 **LOG-3's rules.** Hard removes the pair; nothing here ranks. A rule whose fact is not held answers no
 (D-DSW14), and the pair is counted under that fact (D-DSW92). A new rule is a new row with its own table
@@ -1404,7 +1586,7 @@ test, and CHK-4 runs it again without being told.
 
 | Rule | Reads | What 360 holds today |
 |---|---|---|
-| The hours reach every stop | LOG-17 | fresh clocks on 186 of 219 active trucks at one working moment (M26); the model runs in Shadow unsigned and is signed before anything is shown (Q-DSW26) |
+| The hours reach every stop; for an outside load, at a posted time or one moved inside the reach (D-DSW111) | LOG-17, LOG-19 | fresh clocks on 186 of 219 active trucks at one working moment (M26); the model runs in Shadow unsigned and is signed before anything is shown (Q-DSW26) |
 | The trailer's type fits the load | RES-2 | known for the trailer on 47 of 179 trucks that have one in 360 (M26), DSW-P0b; the type a load needs is U65 |
 | Trailer length; weight | RES-2; the load | empty for every unit (M20): a company rule per trailer type, or a named gap (D-DSW71) |
 | Endorsement for a hazmat, tanker or TWIC load | RES-4; LOG-18 with RES-9 | none on file (M9): such loads are left out (D-DSW14) |
@@ -1419,15 +1601,17 @@ test, and CHK-4 runs it again without being told.
 | Stage 2: the papers for the state or the border | RES-21 | Q-DSW13; California is 13% of our freight (M16) |
 | Stage 2: what a driver will not or may not run | RES-19 | Q-DSW11 |
 
-### 5.4 Layer 4 — judgement (AI, one conversation per run)
+### 5.4 Layer 4 — judgement (AI)
 
 | Unit | Flow | Chooses | May not | The code rule the flow runs on, with or without the judge (D-DSW89) |
 |---|---|---|---|---|
-| JDG-1 `load_ranker` | `load_search` | the top few of the loads LOG-3 passed (how many is set with the design reference, §17), in order, each with a reason that cites facts it read; or "none worth showing" | name a load outside that set; write a figure, a place or a rate (those reach the screen through slots filled by code, D-DSW6); see licensed map content, or any string that came from outside (D-DSW58) | our own open loads first (D-DSW66), then the passed postings in order of revenue per day of truck time; by fit and empty miles where no rate is posted (D-DSW69) |
+| JDG-1 `load_ranker` | `load_search` | the top few of the loads LOG-3 passed (how many is set with the design reference, §17), in order, each with the ids of the facts behind it; or "none worth showing" | name a load outside that set; write a figure, a place or a rate (those reach the screen through slots filled by code, D-DSW6); see licensed map content, or any string that came from outside (D-DSW58) | our own open loads first (D-DSW66), then the passed loads by rate per mile against loads of the same length; by fit and empty miles where no rate is posted (D-DSW69) |
 | JDG-2 `truck_planner` | `truck_planning` | one truck, driver and trailer among the trucks LOG-3 passed for the load, with the reason; or a hand-off | name a truck outside the candidates | the candidate with the fewest empty miles that leaves booked time off intact |
+| JDG-3 `search_strategist` | `load_search` | which further searches to run, from a list code made, in order (D-DSW113) | invent a search; pass the source's budget; remove LOG-1's search | LOG-1's search alone |
+| JDG-4 `load_analyst` | `load_search` | for each of the top few loads, which of its facts speak for it and which against, by id; the words are assembled by code (D-DSW39) | remove a load; name a fact that is not the load's; write a figure | the facts listed with no view on them |
 
 `load_booking` has no judge: its flow is a reader, a match, the checks and a draft. The other two flows are
-complete on the last column's rule, and a judge joins only after it has done better than that rule in Shadow
+complete on the last column's rule, and a judge is used only after it has done better than that rule in Shadow
 (D-DSW89).
 
 ### 5.5 Layer 5 — checking
@@ -1461,20 +1645,22 @@ The order is fixed here and nowhere else (D-DSW16). A dot joins units that run a
 ```
 SIG-1 | SIG-2
   → RES-1 · RES-2 · RES-3 · RES-4 · RES-5 · RES-6 · RES-7
-  → LOG-1
-  → RES-8, once per source, together        our own open loads are the first source (D-DSW66)
+  → LOG-1 → JDG-3 once it is switched to used, then CHK-2   the base search, and any added to it (D-DSW113)
+  → RES-8, once per source · RES-29         our own open loads are the first source (D-DSW66); offers in mail
+                                            are read as they arrive, not per truck
   → LOG-2
-  → LOG-18 → LOG-4 on our own estimate → LOG-17 → LOG-3 on the posting's own fields
-  → RES-9 → LOG-3 on what the reader found                (outside postings still standing)
-  → RES-14 → LOG-4 on routed figures → LOG-17 → LOG-3 again   (only the loads still standing)
-    → RES-12 · RES-13 → LOG-3's broker rules → LOG-5 · LOG-6
-  → the order: the code rule (D-DSW69); JDG-1 once it is switched to used, then CHK-2 (D-DSW89)
+  → LOG-18 → LOG-4 on our own estimate → LOG-17 → LOG-19 → LOG-3 on the posting's own fields
+  → RES-9 → LOG-19 again → LOG-3 on what the reader found        (outside loads still standing)
+  → RES-14 → LOG-4 on routed figures → LOG-17 → LOG-19 → LOG-3 again   (only the loads still standing)
+    → RES-12 · RES-13 · RES-28 for an offer · RES-30 → LOG-3's broker rules → LOG-5 · LOG-6
+  → the order: the code rule (D-DSW69); JDG-4 and then JDG-1, each once it is switched to used, then CHK-2 (D-DSW89)
+  → LOG-20
   → CHK-1 · CHK-4 · CHK-5 · CHK-6 · CHK-16
   → ACT-1                                   later: SIG-6 → ACT-2
 ```
 
 Cheap rules run before the AI reader, and research runs before the logic that reads it (D-DSW35). For our
-own open loads LOG-18, RES-9, RES-13, the broker rule and CHK-16 do not run, and CHK-5 reads the load again
+own open loads LOG-18, LOG-19, RES-9, RES-13, RES-30, the broker rule and CHK-16 do not run, and CHK-5 reads the load again
 from the mirror: the load is ours and its fields are McLeod's.
 
 Where something is shown, it stops when RES-1, RES-2 or RES-3 is unknown; in Shadow an unknown RES-2 is
@@ -1534,8 +1720,8 @@ is a Follow-ups row naming the load and the trucks that could take it.
 |---|---|
 | 1 | a detector in the dispatch lane (D-DSW73): it opens the flow record and queues the job |
 | 2, 3, 5 and 6 | the job: code, at the same time where the drawing joins units with a dot, each unit's output written to the flow record. A unit runs again only when its stored output is older than its freshness window, so a re-check does not search a load source twice. A check runs twice (D-DSW40): at the end of the job, and again in the action before it acts |
-| RES-9, RES-10 | single forced tool calls made by code inside the job; RES-10 through document reading's own reader |
-| 4 | where a judge is used (D-DSW89): one engine run, one conversation. Its read tools are projections of the flow record (E2), and its answer comes back to the job. CHK-2 is this plan's own check on that answer (D-DSW39), not the engine's `validateFinal` (E17) |
+| RES-9, RES-10, RES-29; JDG-1, JDG-3, JDG-4 | single forced tool calls made by code inside the job, the judges' only where used or watched (D-DSW115); RES-10 through document reading's own reader |
+| JDG-2 | where it is used (D-DSW89): one engine run, one conversation. Its read tools are projections of the flow record (E2), and its answer comes back to the job. CHK-2 is this plan's own check on that answer (D-DSW39), not the engine's `validateFinal` (E17) |
 | An action | a capability in the registry, so permission, approval and audit are the registry's; called by the job, and never in Shadow, where the job stops before any action (§5.7). What carries a real act — the engine's outbox, which belongs to a run, or one of the lane's own (E38) — is settled before the first act (Q-DSW17) |
 
 ### 5.8 How each kind of unit is proven before it touches a real load
@@ -1544,9 +1730,9 @@ is a Follow-ups row naming the load and the trucks that could take it.
 |---|---|---|
 | code (research) | tests on recorded source rows; every "unknown" branch has its own test | the source rows |
 | pure (logic) | a table test per rule with each boundary; and replay over the mirror: a load a truck really hauled should pass LOG-3 for that truck, so each failure is a rule that is wrong or a fact we do not hold, and is listed | McLeod's record of what was hauled, for the rules whose inputs we keep history of (U28) |
-| AI reader | the single-question kit (E10): real answers and planted wrong ones, a baseline | RES-10: the order as keyed; RES-9: postings labelled by hand |
+| AI reader | the single-question kit (E10): real answers and planted wrong ones, a baseline | RES-10: the order as keyed; RES-9 and RES-29: postings and offers we wrote, labelled by hand (D-DSW44) |
 | the code rule's order | replay: its order of loads against what the dispatcher booked next for that truck, and its truck against the truck the dispatcher assigned | McLeod's record — the same key each judge is later scored against |
-| AI judge | the playbook replay (E10), then the orchestrator's bar (D-DSW12), and a better score than the code rule on the same key (D-DSW89) | JDG-1: what the dispatcher booked next for that truck; JDG-2: the truck the dispatcher assigned |
+| AI judge | flow A's: the single-question kit and a replay on the same key; JDG-2: the playbook replay (E10). Then the orchestrator's bar (D-DSW12), and a better score than the code rule on the same key (D-DSW89) | JDG-1: what the dispatcher booked next for that truck; JDG-2: the truck the dispatcher assigned; JDG-3: whether its searches would have held the load that was booked (D-DSW21); JDG-4: whether JDG-1's order is nearer with its answer than without |
 | check | one planted violation per check, which must be refused, and one clean case, which must pass | the planted case |
 | executor | recorder tests; for ACT-5 and ACT-6, the proving run on McLeod's test company | McLeod's read-back |
 
@@ -1561,12 +1747,12 @@ flows are in neither that plan nor `docs/ARCHITECTURE.md`; putting them there is
 
 | | Finding | Needed for |
 |---|---|---|
-| **EF1** | `lint:agent-fixtures` does not read whether a baseline cleared its bar (E10): a worker can pass CI with a recorded baseline that failed. | JDG-1, JDG-2. A reader's baseline is recorded in its own PR, and D-DSW90's run in Shadow is what admits it |
-| **EF2** | The single-question test kit lives inside the ads module (`modules/ads/workers/evalKit.ts`). A module does not import another's internals, so it moves to a shared place first, unchanged (DSW-E1). | RES-9, RES-10 |
-| **EF4** | The $25 a day is one budget for every playbook's conversations (E5, E32), and only idling's worker spends against it today. A share per playbook, so one worker cannot spend another's (D-DSW78). What a judge's turn costs is not known (U20, U61). | JDG-1, JDG-2 |
+| **EF1** | `lint:agent-fixtures` does not read whether a baseline cleared its bar (E10): a worker can pass CI with a recorded baseline that failed. | JDG-2. A reader's baseline, and that of a judge that is a single call (D-DSW115), is recorded in its own PR, and D-DSW90's run in Shadow is what admits it |
+| **EF2** | The single-question test kit lives inside the ads module (`modules/ads/workers/evalKit.ts`). A module does not import another's internals, so it moves to a shared place first, unchanged (DSW-E1). | RES-9, RES-10, RES-29; JDG-1, JDG-3, JDG-4 |
+| **EF4** | The $25 a day is one budget for every playbook's conversations (E5, E32), and only idling's worker spends against it today. A share per playbook, so one worker cannot spend another's (D-DSW78). What a judge's turn costs is not known (U20, U61). | JDG-2 |
 | **EF5** | A worker's settings page has no standard place for the worker's own settings card (§16.4, D-DSW26). The dispatch cards are the first; the repair workers will want the same. | DSW-G2 |
-| **EF7** | Model calls outside a turn have no fixtures gate in CI (E13): the two readers and the weekly brief. Their spending caps are this plan's own (D-DSW78). The gate is one script in this repository, widened once already for the playbooks' replay corpora (`lint:agent-fixtures`); each reader adds its own folder to it in its own PR, so no step of another plan is waited for. | RES-10 in DSW-B1; RES-9 and MKT-9 in theirs |
-| **EF10** | For a run whose facts derive from outside text, the closing `summary` and `reason` are assembled by code or pass the same frame as a message (E23). | JDG-1 |
+| **EF7** | Model calls outside a turn have no fixtures gate in CI (E13): the three readers, flow A's judges, the weekly brief and the coach. Their spending caps are this plan's own (D-DSW78). The gate is one script in this repository, widened once already for the playbooks' replay corpora (`lint:agent-fixtures`); each reader adds its own folder to it in its own PR, so no step of another plan is waited for. | RES-10 in DSW-B1; RES-29 in the broker-mail plan; RES-9, JDG-1, JDG-3, JDG-4, MKT-9 and MKT-14 in theirs |
+| **EF10** | For a run whose facts derive from outside text, the closing `summary` and `reason` are assembled by code or pass the same frame as a message (E23). | no unit today: JDG-1 was the one, and as a single call it returns ids only (D-DSW115) |
 
 ### 5.10 The hours model, written for signature (LOG-17)
 
@@ -1595,6 +1781,24 @@ What the safety office is given to sign: this table; the replay's count of loads
 would have refused, with the rule that refused each (U58); and the weekly figure, from Shadow, of how often
 360's hours for tomorrow matched Samsara's.
 
+### 5.11 The outside sources
+
+The owner's list of 2026-12-10. What each offers is from public documentation read on 2026-12-01
+(`docs/plans/dispatch-loads/LOAD-SOURCES-RESEARCH-2026-12-01.md`); **none has been tried with our own account.**
+Each connected board is one more RES-8 under D-DSW80's contract, and the order is the order of work.
+
+| | Source | A connection for carriers | What it waits for |
+|---|---|---|---|
+| 1 | Load offers in dispatchers' mail | ours: seven of eighteen mailboxes are read | RES-29 (DSW-S8); U70 |
+| 2 | C.H. Robinson, Navisphere Carrier | yes, documented, no charge | credentials from the carrier rep (U15) |
+| 3 | DAT360 | yes, licensed | API access on our plan, the limit on searches, terms for an AI (U14) |
+| 4 | Internet Truckstop | yes, licensed, in an older form (SOAP) | API access and an Integration ID (U16) |
+| 5 | EchoDrive | by request, no public documents | a key from the Echo rep (U17) |
+| 6 | Parade | a partner interface, not a carrier's | acceptance as a partner (U17) |
+| 7 | Arrive | none found | the rep's answer (U17); its offers by mail until then |
+| 8 | J.B. Hunt | none found | the API team's answer (U17); its offers by mail until then |
+| 9 | ArcBest | none found | the rep's answer (U17); its offers by mail until then |
+
 ---
 
 ## 6. The checker — what "100% safe" means here, and what it cannot mean
@@ -1604,9 +1808,9 @@ Layer 5. One module, run by code, in front of every proposal, every draft and ev
 | # | Check | Flow |
 |---|---|---|
 | CHK-1 | Every figure shown was computed by code from a stored row, and names that row. | A, C |
-| CHK-2 | The judge's answer, where a judge is used (D-DSW89): its list is a subset, by id, of what LOG-3 passed — nothing added, no field changed — and every fact id it names for a load is a fact of that load in the flow record. The reason a person reads is assembled by code from those facts (D-DSW39), because nothing can test that a fact supports a sentence a model wrote (E9). | A, C |
-| CHK-4 | Every rule of LOG-3, run again for the pair being shown, drafted or assigned, on facts read at check time and on routed miles and time: the hours, the equipment, the driver's file, the shop, the broker's authority and bond, the company's rules. 360 keeps no hold list of brokers today (§2.2); when it does, it is a rule of LOG-3 and so is run again here. | A, B, C |
-| CHK-5 | Each posting was read again from its source inside the freshness window — when the list is first shown, and when a dispatcher opens the drawer, never on a timer (D-DSW33); the time of that read is shown. | A |
+| CHK-2 | The judge's answer, where a judge is used or watched (D-DSW89): its list is a subset, by id, of what LOG-3 passed — or, for JDG-3, of the searches code listed — nothing added, no field changed — and every fact id it names for a load is a fact of that load in the flow record. The reason a person reads is assembled by code from those facts (D-DSW39), because nothing can test that a fact supports a sentence a model wrote (E9). | A, C |
+| CHK-4 | Every rule of LOG-3, run again for the pair being shown, drafted or assigned, on facts read at check time and on routed miles and time — and, once a load is assigned, at the rate confirmation's own times, never a moved one (D-DSW111): the hours, the equipment, the driver's file, the shop, the broker's authority and bond, the company's rules. 360 keeps no hold list of brokers today (§2.2); when it does, it is a rule of LOG-3 and so is run again here. | A, B, C |
+| CHK-5 | Each posting was read again from its source inside the freshness window — when the list is first shown, and when a dispatcher opens the drawer, never on a timer (D-DSW33); the time of that read is shown. For an offer in mail, which cannot be read again, its message arrived inside the window, and that time is shown. | A |
 | CHK-6 | Our own inputs are fresh: hours clocks under 15 minutes old, a position, a free time that is not a stale estimate, a McLeod mirror with a posting inside its measured limit (D-DSW100), and the truck's next commitment read again at that moment (RES-7). A stale input removes the proposal; it is never shown with a warning instead. | A, B, C |
 | CHK-9 | The document: line haul plus accessorials equals the total, by the profile's own arithmetic (§2.1); the two reads agree; and a digital PDF's text layer agrees with them (the text-layer evidence every profile gets, §2.1). A field that fails is marked, not dropped. | B |
 | CHK-10 | The broker is exactly one McLeod customer and each stop exactly one location, or the field is marked for the dispatcher. | B |
@@ -1682,7 +1886,7 @@ Nothing in §9 is built on the expected answer to any of these.
 | U33 | The share of our loads in the last 30 days that touch California, Canada or Mexico. **Answered 2026-12-09 (M16): California 13%; Canada and Mexico none.** | one read on production (DSW-A0) | how much freight LOG-3's region rule would remove while the papers are not on file |
 | U34 | Broker payment dates. McLeod's receivables are not readable by the connector's login; whether the API gives them is not known. | McLeod | RES-22 |
 | U35 | How much each stage-2 angle is worth. Nobody has measured it. | DSW-S4's flow record (§13.3) | the order of §13's steps |
-| U36 | How many loads a lane needs in a week before its figure is worth reading: the smallest count at which last week's figure was close to this week's. **Partly answered 2026-12-09 (M17).** | DSW-M0, read-only on production | every rung of §15's ladder |
+| U36 | How many loads a lane needs in a week before its figure is worth reading: the smallest count at which last week's figure was close to this week's. **Answered 2026-12-11 (M42):** 13 loads, on every rung. The pair of states (in a week or over four) and the three-digit postal area seldom reach it, and are dropped for Build 1, so the ladder is state, then fleet. Measured on loaded miles; measured again on all miles in the DSW-S0 replay | DSW-M0, read-only on production | every rung of §15's ladder |
 | U37 | Each load source's written terms on three things: an AI reading its results, keeping figures derived from its postings, and using its postings as test fixtures. U14 asks DAT only. | each source's rep, in the same one message (DSW-0b) | DSW-S1, S3a, S3c's fixtures; MKT-2 |
 | U38 | Inputs LOG-3 needs that no unit produces: a truck's and trailer's weight capacity, the trailer's length, which trucks run as teams. **Answered for 360, 2026-12-09 (M20, M25):** the columns exist and are empty; a team is the second driver on the truck or the load. Whether McLeod holds the weights and lengths is U55. | — | — |
 | U39 | The basis on which a posted rate, a rate confirmation's rate and our own `load_charges` figure can be compared: all-in or line haul, fuel surcharge, which miles. D-RATE5 defines ours as total charge over billed miles. | the first source's real postings; DSW-B3 | LOG-5; MKT-10's band |
@@ -1707,7 +1911,7 @@ Nothing in §9 is built on the expected answer to any of these.
 | U58 | How many loads really hauled LOG-17's model refuses, by rule, at each of the three stop times of §5.10. A refusal by the cycle rule is listed apart until U63 says that driver's log day is placed right. | replay in DSW-S2, on the duty periods since 2026-04 | what the safety office signs (Q-DSW26) |
 | U59 | What the safety office holds: whether the carrier hauls placarded hazardous materials at all, and under which registration; which trucks and reefer units may run in California; whether any driver runs under the short-haul exception; which licence restrictions drivers hold. | the safety office, asked once (§8) | D-DSW14; Q-DSW29; LOG-3's region rule; D-DSW70 |
 | U60 | How many postings a search returns, per source, and how many survive the cheap rules. It drives storage, reader cost, routing cost and waiting time, and nothing here assumes it. | the first week of outside postings in Shadow (DSW-S4, Build 3) | D-DSW75's row budgets; D-DSW78; Q-DSW31 |
-| U61 | How long a judge's conversation takes and what it costs, for JDG-1 and JDG-2. | replay, before DSW-J1 and DSW-J2 are merged | the deadline a judge must answer inside (D-DSW89); EF4's share |
+| U61 | How long a judge's call or conversation takes and what it costs, for JDG-1 – JDG-4. | replay, before each is switched to used | the deadline a judge must answer inside (D-DSW89); EF4's share for JDG-2 |
 | U62 | What the orchestrator asks of a key the runner does not run, and of a caller that is not the runner. **Answered 2026-12-09 (E36 – E39):** a listed key needs a full runtime and has settings; an unlisted key can be read and cannot be switched; the outbox belongs to a run. | — | — |
 | U63 | Where each driver's log day begins — the home terminal's time zone and its starting hour — which decides the midnight at which cycle hours come back. | Shadow, once Samsara's figure is stored (O12): 360's figure for tomorrow against it, driver by driver, for a week (§5.10) | LOG-17's cycle rule; until it agrees for a driver, that driver's cycle answer is unknown |
 | U64 | How late the newest stored duty period is, between two runs of the collector. **Measured 2026-12-10, read-only on production:** `sync_hos` ran at 02:12, 08:10 and 14:13 UTC, one run every six hours taking three to four minutes. At 17:31 the newest stored period had started at 14:11 and was written at 14:15, so it was 3 h 20 min late. Just before the next run it is about six hours late. No period was left open. | one read in DSW-S2a — **answered** | **today's part of the cycle comes from Samsara's clock** (`driver_hos_clocks`, every five minutes, and from 0761 its time tomorrow), and the stored periods only for the days before today. A period read from the store can be up to six hours behind the driver. |
@@ -1718,6 +1922,9 @@ Nothing in §9 is built on the expected answer to any of these.
 - 31 of the 39 loads uncovered at the time of the read carry a commodity.
 
 So **the commodity does not tell the trailer**, any more than the customer does (M33). What is left is McLeod's own order temperature, which is not mirrored and is read only through the API, never by SQL (D-DSW15), and the rate confirmation's equipment line (DSW-B3). | DSW-S2a: what the mirror and McLeod's order carry on the open loads of M27 (**the mirror's half answered: no**); DSW-B3: the rate confirmation's equipment against the trailer that hauled | the trailer rule on our own loads; DSW-S5 |
+| U70 | What the load-board mail holds: of the 1,401 messages counted in a week (the broker-mail plan's F6), how many state a load we could take and with which fields; the rest are counter-offers and lane notices. | the first week of DSW-S8 in Shadow | RES-29; how much freight mail can bring |
+| U71 | How often a broker moves a time when asked, and how far. M40 cannot say. | the dispatchers' recorded answers, from DSW-S5 on outside loads | RES-30; the reach of §17 |
+| U73 | How often LOG-18 passes over a requirement word inside an absence phrase ("non-hazmat", "no tarps") that RES-9 read as a requirement of the same posting — the talk-out route the phrases leave open (MAIN's ruling on RULES Q1, 2026-12-11). Either finding removes the pair, so nothing is shown wrongly; the count says whether the phrases are safe to keep | Shadow: LOG-18's `passedOver` against RES-9's requirements, per posting, from DSW-S3c on outside postings | LOG-18's absence phrases |
 
 ---
 
@@ -1757,7 +1964,7 @@ writes the messages; the owner sends them. No host, login or address is written 
   field of an order can carry our own reference and be searched (D-DSW76); what
   an order needs for a stop — a location code or an address (U3).
 - **The owner:** nothing for Build 1 (D-DSW101); the rest
-  of Q-DSW1 – Q-DSW36 as each build reaches it; the go-live contact (API Kit Q-9);
+  of Q-DSW1 – Q-DSW40 as each build reaches it; the go-live contact (API Kit Q-9);
   dispatcher logins and their McLeod links (M7), since an approval needs a person.
 
 ---
@@ -1765,7 +1972,7 @@ writes the messages; the owner sends them. No host, login or address is written 
 ## 9. Steps
 
 `Gate` is what must be **true and recorded**, not expected. Lanes: **0** outside asks · **F** foundation ·
-**B** booking · **T** McLeod transport (the API Kit plan's rows) · **S** search · **P** planning and data fixes · **J** the two judges. **R** is running it: the lane, the alarms, the rehearsal and the reconcile.
+**B** booking · **T** McLeod transport (the API Kit plan's rows) · **S** search · **P** planning and data fixes · **J** the judges. **R** is running it: the lane, the alarms, the rehearsal and the reconcile.
 Later sections add **A** (§13.3), **M** (§15.4) and **G** (§16.4). In a `Gate` cell a bare step name (F1, S2a)
 is that DSW- step; an engine finding is always written EF.
 `Units` names what the step builds, from §5 and §6; a unit is done when its proof in §5.8 is in the PR.
@@ -1802,35 +2009,40 @@ A step that adds a table is two merges on separate nights, the migration first (
 | **DSW-S1** | S | The first outside source: per-company credentials, its adapter under the one contract (D-DSW80) | one outside RES-8; the search budget and the job's ceilings (D-DSW34, D-DSW64); the credential as D-DSW61 states it | the first source's credentials and its written terms in hand (U15 or another; U37); S0 |
 | **DSW-S3a** | S | The posting reader with its fixtures and baseline | RES-9 | E1; S1 |
 | **DSW-S3b** | S | The broker's file | RES-13 | U18 for its FMCSA half |
-| **DSW-S3c** | S | `load_search` on outside postings, ordered by code: the checks an outside posting needs | CHK-5, CHK-16; LOG-18 and LOG-3's broker rule in the flow | S0, S1, S3a, S3b; Q-DSW19 for what its replay is scored against |
+| **DSW-S3c** | S | `load_search` on outside postings, ordered by code: the checks an outside posting needs | CHK-5, CHK-16; LOG-18 and LOG-3's broker rule in the flow | S0, S1, S3a, S3b, S7's pure half; Q-DSW19 for what its replay is scored against |
 | **DSW-S4** | S | Flow A in **Shadow** (nothing shown): would-have-shown against actually booked, scored both ways (D-DSW98); D-DSW21's number; the mirror's quiet stretches (D-DSW100). In Build 1 on our own open loads; again in Build 3 with outside postings | flow A | S0; R1. For outside postings: S3c, and EF7 before the reader runs on real postings. Not gated on flow B: in Shadow nothing is shown and no draft exists (D-DSW28) |
 | **DSW-S5** | S | The drawer section with SIG-2's button and the truck hold (D-DSW68), with the design check; the screen's record | SIG-2, ACT-1, ACT-2 | S4 has met this plan's bars (D-DSW90, D-DSW92); the hours model signed (Q-DSW26); the trailer a load needs on record (U65); the loads feed's checkpoint before anything is shown outside office hours (D-DSW100); Q-DSW17; flow B on to the draft (DSW-B4), with trucks confirmed by people (D-DSW2, D-DSW29); P0a and P0b done (§2.3); U18 for the broker rule and CHK-16 (Q-DSW21); the coverage of D-DSW92 (Q-DSW36); Q-DSW7; Q-DSW16; every general rule has data or a company rule behind it (D-DSW71); Q-DSW29. For our own loads only (DSW-S0) the broker gates do not apply |
-| **DSW-S6** | S | Further sources, each as its access arrives | more RES-8 | each source's written terms |
+| **DSW-S6** | S | Further sources, each as its access arrives, in §5.11's order | more RES-8 | each source's written terms |
+| **DSW-S7** | S | Flexible times: the three answers and the question to ask, pure and tested at each boundary; the broker's answer recorded on S5's screen and read back | LOG-19, LOG-20, RES-30 | S2 for the pure half (LOG-19, LOG-20). For RES-30: S5, whose screen records the answers; until then it answers unknown. Q-DSW40 before a moved time is shown |
+| **DSW-S8** | S | Load offers from dispatchers' mail, read from the broker-mail plan's records as one more source, in Shadow | RES-29's records in flow A | S0; that plan's offer records on (O3, X-21). Shown only through S5, with an outside posting's gates |
 | **DSW-P1** | P | `truck_planning`: a truck proposed on the draft by the code rule. First in Shadow (D-DSW12): on each of B3's would-be drafts, the truck the rule would choose against the truck the dispatcher assigned | SIG-4, ACT-4 | S2; B2; B3. Shown only once the hours model is signed (Q-DSW26) |
 | **DSW-P0d** | P | The remaining dispatchers' McLeod codes linked to their 360 logins, from the dispatch manager's list (D-DSW94) | — | that list |
-| **DSW-J1** | J | The load ranker: card, prompt, tools, replay fixtures; joined unused, beside the code rule (D-DSW89) | JDG-1, CHK-2 | S4; EF1, EF4, EF10; U61 |
+| **DSW-J1** | J | The load ranker: card, prompt, replay fixtures; one call, joined unused, beside the code rule (D-DSW89, D-DSW115) | JDG-1, CHK-2 | S0; E1; D-DSW120's three things. Switched to used on D-DSW89's bar, after S4 |
 | **DSW-J2** | J | The truck planner, the same way | JDG-2 | P1; J1's CHK-2; EF1, EF4; Q-DSW22 |
+| **DSW-J3** | J | The search strategist, joined unused (D-DSW113) | JDG-3 | S0; J1's CHK-2; M1 for the areas' positions; D-DSW120's three things. Switched to used on D-DSW21's number |
+| **DSW-J4** | J | The load analyst, joined unused | JDG-4 | J1; S3c |
+| **DSW-J5** | J | The learning coach | MKT-14 | S4; M1; S5's record for what was dismissed and why |
 | **DSW-P2** | P | Re-plan rows on the Follow-ups desk | SIG-5, SIG-7 | P1; P0a measured again; the dispatch board plan's own step for an uncovered load, so it is built once (O4) |
 
 **The four builds** (D-DSW91). A build's bar is met and recorded before the next is switched on.
 
 | Build | What a person sees | Steps | Its bar |
 |---|---|---|---|
-| **1** | nothing | E1, F0, R0, F1, R1, R2, F2; S2a, S2, S0, and S4 on our own open loads; B1, B2, then B0 and B3 | the thin path runs in staging with its drills; no unmarked error on the fields of D-DSW90 over the run Q-DSW19 sets; every planted violation refused; coverage measured (D-DSW92) |
+| **1** | nothing | E1, F0, R0, F1, R1, R2, F2; S2a, S2, S0, and S4 on our own open loads; B1, B2, then B0 and B3. Beside it, in Shadow and off its bar: M0, M1, J1, J3, S7's pure half; S8 once the mail plan's offer records exist | the thin path runs in staging with its drills; no unmarked error on the fields of D-DSW90 over the run Q-DSW19 sets; every planted violation refused; coverage measured (D-DSW92) |
 | **2** | the pilot's dispatchers see drafts they can correct, our own open loads in a truck's drawer, and a truck proposed on each draft | B4, S5 for our own loads, P1, P0d; G1 and G2 for the settings that exist by then | coverage at the owner's figure (Q-DSW36); drafts opened and corrected by the pilot (D-DSW94); the time-to-approve record in place (D-DSW53) |
-| **3** | an approved draft becomes a McLeod order; loads from the first outside source | T, B5 – B7, R3; S1, S3a – S3c, S4 again, S5 for outside postings, S6; P2; M0, M1 | the proving run on McLeod's test company; the reconcile clean; the reader's bar on planted postings (Q-DSW19); each source's written terms |
-| **4** | the same screens, a better order | J1, J2 | a judge's order nearer to what was booked than the code rule's (D-DSW89) |
+| **3** | an approved draft becomes a McLeod order; loads from the first outside source | T, B5 – B7, R3; S1, S3a – S3c, S7, S4 again, S5 for outside postings and offers, S6; J4; P2 | the proving run on McLeod's test company; the reconcile clean; the reader's bar on planted postings (Q-DSW19); each source's written terms |
+| **4** | the same screens, a better order | J1, J3 and J4 switched to used; J2; J5 | each judge's own bar (D-DSW89) |
 | **Parked** | — | A1 – A6; M2 – M5; stages 3 and 4 | started only after Build 3 met its bar; the order inside stage 2 is taken from what Shadow shows (U35) |
 
 **What can be built, and what each part waits for** (D-DSW101).
 
 | | Steps | Waits for |
 |---|---|---|
-| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2 with its drills on staging; DSW-F1; DSW-F2, in containers and then on staging; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-B0, then DSW-B3 on real rate confirmations (Q-DSW2 and Q-DSW24, ruled 2026-12-09); DSW-M0's per-rung count | — |
+| Nobody | DSW-E1; DSW-F0; DSW-R0 and its measurement in a container; DSW-R1; DSW-R2 with its drills on staging; DSW-F1; DSW-F2, in containers and then on staging; DSW-S2a; DSW-S2 with the hours model and its replay; DSW-S0, then DSW-S4 on our own open loads; DSW-B1 on planted documents; DSW-B2; DSW-B0, then DSW-B3 on real rate confirmations (Q-DSW2 and Q-DSW24, ruled 2026-12-09); DSW-M0 and DSW-M1; DSW-J1 and DSW-J3, unused; DSW-S7's pure half | — |
 | The owner, before anything is shown | DSW-B4 and DSW-S5 (Q-DSW5, Q-DSW7, Q-DSW16, Q-DSW19, Q-DSW20, Q-DSW23, Q-DSW25, Q-DSW29, Q-DSW31, Q-DSW36; U51; Q-DSW21 for an outside posting) | those questions |
 | The safety office and the dispatch manager, before anything is shown | the hours model's signature with its replay in hand (Q-DSW26); the company rules of D-DSW71 | U52, U59 |
-| The coordinator of the orchestrator plan | before Build 2: a flow's switch and what carries its acts (Q-DSW17). Later: the two judges (DSW-J1, DSW-J2) and where the three flows are listed | Q-DSW17; EF1, EF4 and EF10 as steps there |
-| Other plans | DSW-P0a, DSW-P0b; the loads feed's checkpoint; the write pipeline | O1, O2, O4, O6, O11 |
+| The coordinator of the orchestrator plan | before Build 2: a flow's switch and what carries its acts (Q-DSW17). Later: flow C's judge (DSW-J2) and where the three flows are listed. Told: flow A's judges are single calls (D-DSW115) | Q-DSW17; EF1 and EF4 as steps there |
+| Other plans | DSW-P0a, DSW-P0b; the loads feed's checkpoint; the write pipeline; the records of load offers in mail (DSW-S8) | O1, O2, O3, O4, O6, O11 |
 | Outside parties | any outside search (a source's credentials and terms); any McLeod write (U1, U6, U24, U47); showing a load's broker (U18) | §8 |
 
 **Named in this plan and not designed.** None of these may be built from its one-line description; each is
@@ -1840,7 +2052,7 @@ designed in its own step first.
 - **LOG-13**, the whole fleet at once: one flow job is one truck; this needs a pass over a company.
 - **Market posture** (D-DSW42).
 - **How the code rule weighs a soft fact** — a destination's trend, a facility's wait, a driver's record —
-  against revenue per day. Until it is designed from Shadow's evidence, such facts are shown and not weighed.
+  against rate per mile. Until it is designed from Shadow's evidence, such facts are shown and not weighed.
 - **Stages 3 and 4** (§14).
 - **The hand-off between flows:** which record links flow B, flow C and flow B again, and which job owns the
   draft once flow C has answered. Written in DSW-F1.
@@ -1906,6 +2118,7 @@ there. A rule's correctness is checked by replay in CI; a flow's, by Shadow in p
 | Q-DSW34 | Who is told when a dispatch worker breaks, in office hours and after them? Alarms go to one e-mail address today and nobody is on call. | A named person in office hours for everything; after hours only a write whose outcome is unknown, which waits for the morning unless the owner says otherwise. Needed before the first write (Build 3); until then alarms go where they go today. |
 | Q-DSW35 | May the second company in production be the canary for flow B before our own trucks? | The owner's; it depends on what that company is used for. |
 | Q-DSW36 | What share of free trucks must a flow be able to serve before it is shown to dispatchers? Today the records serve about one truck in five (M26), almost all of the gap being the trailer's type. | Set with Shadow's first week in hand. Until the trailer type is fixed (DSW-P0b), nothing of flow A is shown: a board where four trucks in five say nothing teaches dispatchers not to look. |
+| Q-DSW40 | How far may a posted time be moved before the load counts as "cannot" (D-DSW111)? | Answered at DSW-S5's gate, from Shadow's count of the smallest move each load needed (D-DSW119), M40 and U71. Until then nothing is shown and nothing waits for it. It is a choice, not a measurement. |
 
 ---
 
@@ -1922,6 +2135,9 @@ these are the numbers that say whether the workers took work away.
 | Loads first known at or after their pickup time | 49% (M4) | drafts + mirror |
 | Median wait between loads; mean empty leg | 7.5 h; 113 mi (M3) | mirror |
 | Proposals shown → called → booked | — | the screen's record (§5.6) |
+| Loads shown as "fits if moved"; times asked, times moved (D-DSW111) | — | the screen's record |
+| Booked loads that only the strategist's searches held; booked loads that were offered in mail | — | the flow record |
+| Rate per mile over all miles of what was booked, against our own loads of that length (D-DSW69) | — | the mirror |
 | Proposals removed by the checker, by check | — | §6 |
 | Coverage: free trucks for which every hard rule had its fact, and the trucks left out, by the missing fact (D-DSW92) | 44 of 219 at one moment (M26) | the flow record |
 | Flows stopped by an "unknown", by unit; trucks shown nothing for the same reason on consecutive days | — (U27) | the flow record |
@@ -1957,7 +2173,7 @@ these are the numbers that say whether the workers took work away.
 
 ## 13. Stage 2 — what a dispatcher weighs that stage 1 does not
 
-Stage 1 (§5 – §9) covers what is legal, what is physical, and revenue per mile. A dispatcher weighs more than
+Stage 1 (§5 – §9) covers what is legal, what is physical, and rate per mile. A dispatcher weighs more than
 that. This section names each further angle as units, in the same layers and under the same rules (D-DSW16 –
 D-DSW22), and says for each what 360 holds today.
 
@@ -1966,8 +2182,8 @@ for it: every coverage figure below is quoted from a dated document, and every c
 row. "Held" means a table and a reader exist; it does not mean the data is complete.
 
 **Three rules for every unit below.**
-- **No new AI.** Every unit here is code. The AI count stays at four (D-DSW17). The new facts are shown beside each
-  load or truck, and reach JDG-1 and JDG-2 as more read tools and slots once those are used; how the code
+- **No new AI.** Every unit here is code. The flows' AI count stays at seven (D-DSW17). The new facts are shown beside each
+  load or truck, and reach JDG-1 in its projection and JDG-2 as more read tools, once those are used; how the code
   rule would weigh a soft fact is not designed (§9); a new hard rule joins LOG-3, and is therefore re-run by CHK-4.
 - **A cost or a fact that is not held is shown as "not counted", never as zero** (D-DSW18). A margin with no toll
   figure says so beside the number.
@@ -1992,7 +2208,7 @@ row. "Held" means a table and a reader exist; it does not mean the data is compl
 | LOG-11 `chain_plan` | two loads ahead | for each load that passed: the best follow-on out of its delivery area that still gets the driver home before booked time off | LOG-1 – LOG-6; MKT-7 | each chain costs a further search per candidate; the search limits of each source are not known in writing (U14) |
 | LOG-13 `fleet_match` | the whole fleet at once | the best pairing of all free trucks with all open loads together, and no posting shown to two trucks as each one's best | LOG-3's candidates | — |
 
-13 units. With stage 1's 53 that is 66, AI still in four. Three angles add no unit: committed freight, the
+13 units. With stage 1's 59 that is 72, AI still in seven. Three angles add no unit: committed freight, the
 papers for a state or a border, and what a driver will not run are rules of LOG-3 (§5.3); the facility's wait is
 LOG-17's dock time; trip cost is LOG-5's second half; and the market where a load ends is the market layer's
 (MKT-4, MKT-7), read through RES-12.
@@ -2119,26 +2335,31 @@ the rules of `docs/WORKER-DEPLOYMENT.md` (one holder fleet-wide), each with its 
 | MKT-5 `fuel_price` | daily; the public series weekly | the diesel price we paid and the posted price, by area; beside them the public on-highway price by region, as the outside reference | `fuel_price_days`, `fuel_prices`, `fuel_prices_posted` | which truck-stop networks are priced in production today is not verified. The public series is published every Monday by the U.S. Energy Information Administration, which offers a free API (read 2026-12-09); the exact series are confirmed when it is built |
 | MKT-6 `lane_trend` | weekly | per lane or the rung above it: this week against the last 4 and the last 13 — rate and volume — marked rising, flat or falling, with the count behind it | MKT-1 | — |
 | MKT-7 `destination_trend` | weekly | per delivery area: how long our trucks waited for the next load and how far they ran empty to it, and whether that is getting better or worse | the mirror; 44 of 48 delivery states had 13 or more deliveries in 90 days (M12) | the wait includes home time and resets (M3's caveat) |
-| MKT-9 `market_brief` | weekly | **AI.** Reads the week's trend facts and says in words what moved, where our trucks waited, which lanes pay more or less than a month ago, and which temporary overrides (§16) are still running. Figures reach the text through slots (D-DSW6). It builds its own fact sheet for the week — where our trucks come free over the next three days, month against month by lane, how the freight mix changed — which nothing else reads, so those are not units of their own (D-DSW88) | — | off by default, as every briefing is; it is a fifth AI unit and sits outside every flow, so it lengthens no chain (D-DSW17). Our own data cannot show a season before 2027-03 |
+| MKT-9 `market_brief` | weekly | **AI.** Reads the week's trend facts and says in words what moved, where our trucks waited, which lanes pay more or less than a month ago, and which temporary overrides (§16) are still running. Figures reach the text through slots (D-DSW6). It builds its own fact sheet for the week — where our trucks come free over the next three days, month against month by lane, how the freight mix changed — which nothing else reads, so those are not units of their own (D-DSW88) | — | off by default, as every briefing is; it sits outside every flow, so it lengthens no chain (D-DSW17). Our own data cannot show a season before 2027-03 |
 | MKT-10 `benchmarks` | daily | turns the ledger and the trends into what the flows read: for each lane, this week's band — low, typical, high — and for each delivery area, how well trucks get out of it; each with its rung, its count, its witness and its date | MKT-1, 6, 7 from our own data; MKT-2 and MKT-4 when they exist | — |
 | MKT-12 `scorecard` | monthly | checks the layer against what happened: were last month's rising and falling marks right the week after; did loads booked inside the band wait less than loads booked below it; what did the dispatchers book that the benchmarks would have ranked low | the flow record (D-DSW19); the mirror | needs flow A in Shadow |
+| MKT-14 `learning_coach` | weekly | **AI.** Sets what flow A picked beside what dispatchers booked, dismissed and were told by brokers, and proposes changes a person may make — a search area, a company rule, a broker's habit. It changes nothing itself, and names the loads each proposal rests on by id | — | needs flow A in Shadow, and the screen's record for the reasons. Off by default; outside every flow (D-DSW17) |
 
-9 units. With stage 1's 53 and §13's 13 that is 75, AI in five.
+10 units. With stage 1's 59 and §13's 13 that is 82, AI in nine.
 
-**Who writes and who reads** (D-DSW41). The MKT units write the market memory. RES-12 and RES-23 are its readers for one load — they do not build the same figures a
-second time. The ladder that M12 and M17 actually measured is the pair
-of states, then the origin or delivery state, then the fleet; a finer rung — the first three digits of a
-postal code, from our own stops — is tried in DSW-M0 (D-DSW72), and a market area of an outside source's own
-comes only with that source. Trailer type is not a dimension until DSW-P0b says what each trailer is.
+**Who writes and who reads** (D-DSW41). The MKT units write the market memory. RES-12 and RES-23 are its readers for one load, and LOG-1 for the areas of a search — they do not build the same figures a
+second time. **The ladder in Build 1 is the origin or delivery state over a week, then the fleet over a week**
+(M42, ruled 2026-12-11). Both finer rungs were tried in DSW-M0 and failed:
+- The pair of states reaches 13 loads in a week for none of our freight, and over four weeks for 8.6%. Where it
+  does, it is no steadier than a state over one week, and a four-week window lags the weekly trend.
+- The three-digit postal area reaches 13 for under 1%.
+
+A lane's own history stays a fact RES-12 shows beside a load, never a benchmark. A market area of an outside
+source's own comes only with that source. Trailer type is not a dimension until DSW-P0b says what each trailer is.
 
 ### 15.3 How the flows use it
 
-- **LOG-5** (§5.3: revenue per total mile, beside our own history) gains one more output once DSW-M1 exists: it
+- **LOG-5** (§5.3: rate per mile over all miles, beside our own history) gains one more output once DSW-M1 exists: it
   places the posted rate in the lane's band for this week — below, inside, above — and says which witness and
   how many loads the band rests on. It stays pure: the band is read by RES-12 and handed to it (D-DSW41). The
   two rates are compared only on a basis that is the same for both, which is not established yet (U39). Where no rung has
   enough loads, it says "no benchmark" and the load is ranked on its other facts.
-- **The order.** In stage 1 the code rule orders by revenue per day of truck time and shows the lane's trend
+- **The order.** In stage 1 the code rule orders by rate per mile over all miles, against loads of the same length (D-DSW69), and shows the lane's trend
   and the destination's trend beside each load without weighing them; JDG-1, once it is used, reads them as facts: a load into an area our trucks have
   been leaving slowly for three weeks is a different load from the same rate into an area they leave the same day.
 - **LOG-11** plans the load after next on MKT-7 and MKT-10, not on a guess.
@@ -2150,7 +2371,7 @@ comes only with that source. Trailer type is not a dimension until DSW-P0b says 
 
 ### 15.4 What it waits for
 
-DSW-M0 is read-only and DSW-M1 belongs to Build 3; DSW-M2 – DSW-M5 are parked, and their gates also hold
+DSW-M0 is read-only and DSW-M1 runs beside Build 1 (D-DSW110); DSW-M2 – DSW-M5 are parked, and their gates also hold
 Build 3's bar (D-DSW91).
 
 | Step | What | Units | Gate |
@@ -2162,8 +2383,8 @@ Build 3's bar (D-DSW91).
 | **DSW-M4** | The scorecard | MKT-12 | M1; S4 |
 | **DSW-M5** | The weekly brief | MKT-9 | M1; its own fixtures and baseline |
 
-DSW-M1 needs nothing from outside. It belongs to Build 3, because an outside posting is what a band is
-compared with; its code may be written earlier (D-DSW91). It is also what turns RES-12 and LOG-5 from a
+DSW-M1 needs nothing from outside, so it is built beside Build 1 (D-DSW91): the strategist reads its areas. The
+lengths of D-DSW69 do not wait for it. An outside posting is compared with its band from Build 3. It is also what turns RES-12 and LOG-5 from a
 look at past loads into a comparison with this week.
 
 ---
@@ -2258,7 +2479,11 @@ the step that sets it. A number that appears in this plan and not in this table 
 | How far from the free place to search | LOG-1 | first value from what dispatchers really ran: M3's 90th-percentile empty leg; then D-DSW21's number |
 | A posting's freshness window; how many days a posting is kept | CHK-5, D-DSW9 | each source's written terms (U14, U37) |
 | Searches a day | D-DSW34 | each source's written terms |
-| Loads a rung needs | §15 | M17, confirmed per rung in DSW-M0 |
+| Loads a rung needs | §15 | **13 loads**, the same on every rung (M42, DSW-M0, 2026-12-11; M17 for the origin state). The ladder is the origin or delivery state over a week, then the fleet over a week. The pair of states and the three-digit postal area were tried and dropped for Build 1 (M42: 8.6% and under 1% of loads reach 13, and the pair is no steadier there than a state). Measured on loaded miles only; measured again on all miles once LOG-4's empty legs exist (the DSW-S0 replay) |
+| The lengths a load is compared within | D-DSW69 | M41's five to begin with, so DSW-S0 waits for nothing; DSW-M0 may reset them |
+| How far a posted time may move | D-DSW111 | the owner (Q-DSW40) at DSW-S5, from Shadow's count of each load's smallest move up to 24 hours (D-DSW119), then U71 |
+| Further searches a strategist may add | D-DSW113 | **not set**; each source's budget (D-DSW34) is the ceiling |
+| Loads the analyst reads per search | JDG-4 | the number shown (ACT-1) |
 | Rising, flat, falling | MKT-6 | must exceed M17's noise for that rung; set in DSW-M0 |
 | This week against the last 4 and the last 13 | MKT-6 | **not set**; a choice made in DSW-M1, scored by MKT-12 |
 | The band's low, typical, high | MKT-10 | **not set**; decided in DSW-M1 and written there |
@@ -2289,7 +2514,7 @@ the step that sets it. A number that appears in this plan and not in this table 
 | How long before the reconcile calls a write stuck | D-DSW76 | **not set**; the mirror reads McLeod every 60 seconds (E47); from the time between a write and its row in the mirror, measured in Build 3's proving run |
 | Rows a day of each new table | D-DSW75 | **not set**; a bound worked out in DSW-F1 from measured counts — trucks coming free, open loads (M27), documents a day (M29), units a flow — and corrected from each build's first week of Shadow (D-DSW75, D-DSW95) |
 | The monthly spending ceiling | D-DSW78 | the owner (Q-DSW33) |
-| Candidates given to a judge | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
+| Candidates given to JDG-2 | D-DSW87 | what fits 4,096 bytes (E18), computed when the fact's shape is written |
 | The length of the Shadow run before a draft is shown | D-DSW90 | about 3 divided by the error rate the owner accepts (Q-DSW19) |
 | The coverage below which a flow is not shown | D-DSW92 | the owner (Q-DSW36), with Shadow's first week in hand |
 | The dispatch lane's memory limit | D-DSW93 | **not set**; the reader's peak measured in a container (DSW-R0), inside about 2 GB of measured headroom (E35) |

@@ -23,6 +23,7 @@ export { keysAlreadySent, notify, revokePushTokens } from "./notify.js";
 export { recordCommunication, recordCommunicationEvent, type RecordOptions } from "./communications.js";
 export { recordEmailSend, recordSmsSend } from "./communicationsSenders.js";
 export { readCaseCommunications, type CaseCommunication, type CaseCommunicationScope } from "./communicationsReads.js"; // ORC-C3, on assignment: a case's messages for the desk
+export { readRunTextReply, type RunTextReply } from "./runReplies.js"; // RW-R5 slice 2: a run's text and the driver's first answer (D-RW85)
 // The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
@@ -31,7 +32,7 @@ export { readDriverContactConsents, recordDriverContactConsent, type ContactCons
 export { driverConsentRouter } from "./routes/driverConsent.js";
 export { trainingDriverLine } from "./driverVerbalConsent.js";
 export { publicDriverConsentRouter } from "./routes/publicDriverConsent.js";
-export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop } from "./actions/driverMessageFacts.js";
+export { recordDriverSmsReceipt, settleDriverMessages, type DriverLineStop, type InboundMessage } from "./actions/driverMessageFacts.js";
 export { startDriverMessageSettleScheduler } from "./actions/driverMessageSettle.js";
 // ORC-M4: a driver's category opt-outs (D-ORC37), and the two reach facts a playbook chooses a channel on
 // (the live-app rule, and an app message's read state from the driver's read marker).
@@ -58,6 +59,6 @@ export { handleAlertInboundSms } from "./alertContacts.js";
 // Q-ORC21: the on-call people an urgent text cannot reach — the daily briefing names them (ORC-R1).
 export { readOnCallTextGaps } from "./onCallNumbers.js";
 // The driver-operations line (D-TR19): consent by number, STOP by reply; training texts through it.
-export { driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineInboundResult, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
+export { DRIVER_TEXT_LINE, driverLineTexter, driverNumberState, handleDriverLineInboundSms, type DriverLineInboundResult, type DriverLineTexter, type DriverNumberState } from "./driverLine.js";
 // ORC-V1 (lane V, D-ORC75): the automated driver call — Shadow only, to the office test phone.
 export { callDriver, callDriverPrecheck, officeTestCall, voiceConfig, voiceSettleDeps, voiceWebhooksRouter, type CallContext, type CallRails } from "./voice/index.js";

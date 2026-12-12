@@ -9,6 +9,9 @@ import {
   REPAIRS_OUTCOMES,
   repairsCaseSignals,
   repairsChoiceOf,
+  repairsClosesOnCompletion,
+  repairsShadowChoice,
+  REPAIRS_SEND_DRIVER_STEP,
   repairsPlaybook,
   repairsResolved,
   type RepairsCaseFacts,
@@ -33,7 +36,10 @@ describe("the repairs playbook's outcome on the turn's decide (RW-R3)", () => {
     expect(repairsChoiceOf({ outcome: "legit", reason: "can_wait", factIds: ["x"], summary: "s" })).toBe("can_wait");
     expect(repairsChoiceOf({ outcome: "legit", reason: "not_a_repair", factIds: ["x"], summary: "s" })).toBe("not_a_repair");
     expect(repairsChoiceOf({ outcome: "escalate", reason: "shop_now: coolant temperature code with a comeback", summary: "s" })).toBe("shop_now");
-    expect(repairsChoiceOf({ outcome: "escalate", reason: " tow — the driver says it will not start", summary: "s" })).toBe("tow");
+    // RW-R5 slice 4 (D-RW80): the tow hand-off's key is `tow_needed`; a bare `tow` is no key, so it reads "a person".
+    expect(repairsChoiceOf({ outcome: "escalate", reason: " tow_needed — the driver says it will not start", summary: "s" })).toBe("tow");
+    expect(repairsChoiceOf({ outcome: "escalate", reason: "tow — the driver says it will not start", summary: "s" })).toBe("person");
+    expect(repairsChoiceOf({ outcome: "escalate", reason: "over_limit: estimate is high", summary: "s" })).toBe("person");
   });
 
   it("anything else is a person's decision or none — never read as can_wait", () => {
@@ -50,13 +56,29 @@ describe("the repairs playbook's outcome on the turn's decide (RW-R3)", () => {
 describe("the repairs gate and its end (RW-R3)", () => {
   it("acts on an open case; holds once somebody moved it on", () => {
     expect(repairsPlaybook.gate(run())).toEqual({ act: true });
-    for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+    for (const status of ["driver_sent", "in_repair", "closed"] as const) expect(repairsPlaybook.gate(run({ status }))).toEqual({ hold: "person_on_it" });
+  });
+
+  it("RW-R5 slice 1: a case at a shop whose order completed acts (to close), whatever else would hold it; an open case does not", () => {
+    for (const status of ["shop_chosen", "driver_sent", "in_repair"] as const) {
+      expect(repairsPlaybook.gate(run({ status, completedOrderId: "wo-9" }, null))).toEqual({ act: true });
+      expect(repairsClosesOnCompletion(run({ status, completedOrderId: "wo-9" }))).toBe(true);
+    }
+    expect(repairsClosesOnCompletion(run({ status: "open", completedOrderId: "wo-9" }))).toBe(false);
+    expect(repairsClosesOnCompletion(run({ status: "closed", completedOrderId: "wo-9" }))).toBe(false);
+    expect(repairsPlaybook.gate(run({ status: "driver_sent" }))).toEqual({ hold: "person_on_it" });
+  });
+
+  it("RW-R4 (D-RW78): a chosen shop waits for a person's approval of its order, then acts to tell the driver", () => {
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }))).toEqual({ hold: "order_not_approved" });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }))).toEqual({ act: true });
+    expect(repairsPlaybook.gate(run({ status: "shop_chosen", approvedOrderId: "wo-1" }, null))).toEqual({ hold: "unit_not_on_desk" });
   });
 
   it("holds an open case whose unit the desk cannot name — a decision that could not reach a person is not taken", () => {
     expect(repairsPlaybook.gate(run({}, null))).toEqual({ hold: "unit_not_on_desk" });
     // A moved-on case is the person's either way: that hold wins.
-    expect(repairsPlaybook.gate(run({ status: "shop_chosen" }, null))).toEqual({ hold: "person_on_it" });
+    expect(repairsPlaybook.gate(run({ status: "in_repair" }, null))).toEqual({ hold: "person_on_it" });
   });
 
   it("ends GREEN when closed after a repair or a tow, GRAY when closed otherwise or gone, and runs while open", () => {
@@ -67,8 +89,8 @@ describe("the repairs gate and its end (RW-R3)", () => {
     expect(repairsResolved({ case: REPAIRS_CASE_NOT_FOUND, desk: null, research: null })).toBe("not_a_problem");
   });
 
-  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), and chooses a shop and drafts the 360 order on shop_now (RW-R4) — nothing more", () => {
-    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
+  it("messages the driver, hands a failed turn to a person, proposes can_wait's FleetPal issue (RW-R3b), chooses a shop and drafts the 360 order on shop_now (RW-R4), and closes on a completed order (RW-R5) — nothing more", () => {
+    expect(repairsPlaybook.actions).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver", "roadrepair.close_on_completion"]);
     expect(REPAIRS_HAND_OFF_ACTION).toBe("followups.open_case");
     expect(repairsPlaybook.maxAttempts).toBe(1);
     expect(repairsPlaybook.caseCategory).toBe("maintenance");
@@ -99,8 +121,8 @@ describe("the road worker's card (RW-R3)", () => {
     expect(keys[0]).toBe("the_case");
     expect(keys.slice(1)).toEqual(REPAIRS_READ_TOOLS.map((t) => t.def.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order"]);
-    expect(repairsWorkerCard.legitReasons).toEqual(REPAIRS_LEGIT_OUTCOMES);
+    expect(repairsWorkerCard.tools.action).toEqual([notifyDriverAction.key, REPAIRS_HAND_OFF_ACTION, "roadrepair.propose_issue", "roadrepair.choose_shop", "maintenance.draft_repair_work_order", "roadrepair.send_driver"]);
+    expect(repairsWorkerCard.legitReasons).toEqual([...REPAIRS_LEGIT_OUTCOMES, "driver_sent"]);
     expect(repairsWorkerCard.maxToolCalls).toBe(keys.length + 4);
   });
 
@@ -134,5 +156,17 @@ describe("the road worker's card (RW-R3)", () => {
       expect(only).toMatchObject({ id: `${t.def.key}.known`, value: false });
       expect(only!.text).toContain("could not be read this turn");
     }
+  });
+});
+
+describe("the Shadow report's count (D-RW82) — reporting only, never the decision", () => {
+  const handOff = { outcome: "escalate" as const, reason: "the send was not recorded", summary: "s" };
+  it("a hand-off whose send step was would_act counts as the would-be shop_now it completes", () => {
+    expect(repairsShadowChoice(handOff, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "would_act" }])).toBe("shop_now");
+  });
+  it("a send that was held, or none, leaves the hand-off a person's; other outcomes are repairsChoiceOf's", () => {
+    expect(repairsShadowChoice(handOff, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "held" }])).toBe("person");
+    expect(repairsShadowChoice(handOff, [{ stepKey: "hand_off", outcome: "would_act" }])).toBe("person");
+    expect(repairsShadowChoice({ outcome: "legit", reason: "can_wait", factIds: ["x"], summary: "s" }, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "would_act" }])).toBe("can_wait");
   });
 });
