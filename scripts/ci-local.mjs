@@ -7,6 +7,7 @@
  *   pnpm ci:local --jobs 5              how many jobs run at once
  *   pnpm ci:local --list                print what would run and what is skipped, and why
  *   pnpm ci:local --remote <ssh-host>   share the jobs with a second machine (ci-local-remote.mjs)
+ *   CI_LOCAL_SLOTS=2 pnpm ci:local      full runs this machine takes at once (ci-local-lock.mjs; default 1)
  *   node scripts/ci-local.mjs --self-test
  *
  * WHY (CI-FEEDBACK-LOOP-V2-PLAN.md D-CIF4, 2026-10-16). 25 of 200 PR runs had failed, and each red
@@ -24,15 +25,19 @@
  *   - steps that install CI's toolchain (`uses:` actions, anything writing $GITHUB_PATH) are
  *     skipped: this machine's own pnpm, gitleaks and Chromium are used;
  *   - a failing step does not stop its job: every step reports, so one run lists every failure;
+ *   - one machine takes CI_LOCAL_SLOTS full runs at once (default 1), whichever chat or worktree starts
+ *     them; another run WAITS and names the holder (ci-local-lock.mjs, D-CIF8). `--list`, `--self-test`
+ *     and the `--remote` coordinator take no slot — each `--remote` half takes one on its own machine;
  *   - CI checks the COMMIT. The secret scan reads `git archive HEAD` and some suites enumerate
  *     `git ls-files`, so uncommitted or untracked files are warned about up front.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus, tmpdir } from "node:os";
+import { cpus, hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseTarget, remoteSelfTest, runShared } from "./ci-local-remote.mjs";
+import { lockSelfTest, releaseSlotOnExit, rerunHoldingSlot } from "./ci-local-lock.mjs";
+import { machineLabel, parseTarget, remoteSelfTest, runShared } from "./ci-local-remote.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -263,8 +268,8 @@ function setupProblems(root = ROOT) {
   return problems;
 }
 
-/** Fixture checks of the evaluator, then a full plan of the real ci.yml. */
-function selfTest() {
+/** Fixture checks of the evaluator, then a full plan of the real ci.yml, then the remote split and the lock. */
+async function selfTest() {
   const bad = [];
   const expectThrow = (what, wf) => {
     try {
@@ -308,12 +313,14 @@ function selfTest() {
     if (!jobs.some((j) => j.name === name)) bad.push(`SKIPPED_JOBS names \`${name}\`, which ci.yml no longer has`);
   }
   bad.push(...remoteSelfTest());
+  bad.push(...(await lockSelfTest()));
   for (const b of bad) console.error(`FAIL: ${b}`);
   console.log(bad.length ? "ci-local self-test FAILED" : `ci-local self-test passed (${runnable.length} steps runnable)`);
   return bad.length ? 1 : 0;
 }
 
 async function main() {
+  releaseSlotOnExit();
   if (process.argv.includes("--self-test")) return selfTest();
 
   let jobs = plan(loadWorkflow(WORKFLOW));
@@ -346,6 +353,11 @@ async function main() {
     console.error(`ci:local: not set up the way CI's setup step leaves a runner — ${problems.join("; ")}.`);
     console.error("Run: pnpm install --frozen-lockfile && pnpm --filter @silvicom/shared build:rn");
     return 2;
+  }
+  // GitHub's runners are one job a machine and never run a full ci:local; only a person's Mac takes a slot.
+  if (!process.env.CI_LOCAL_SLOT && !process.env.GITHUB_ACTIONS) {
+    const label = `${machineLabel(hostname())} ${git("rev-parse", "--abbrev-ref", "HEAD")} ${git("rev-parse", "--short=9", "HEAD")}`;
+    return rerunHoldingSlot({ root: ROOT, label, args: process.argv.slice(2) });
   }
   warnIfUncommitted();
   const runnable = jobs.filter((j) => !j.skip);
