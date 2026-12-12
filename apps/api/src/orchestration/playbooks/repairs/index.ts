@@ -25,3 +25,5 @@ export { proposeBreakdownIssueExecutor, repairsProposeIssueTool, REPAIRS_PROPOSE
 export { chooseBreakdownShopExecutor, repairsChooseShopTool, repairsDraftWorkOrderTool, repairsSendDriverTool, REPAIRS_CHOOSE_SHOP_STEP, REPAIRS_DRAFT_STEP, REPAIRS_SEND_DRIVER_STEP, sendBreakdownDriverExecutor } from "./shopNow.js";
 // Q12 (orders-v 17): the road worker's Shadow comparison for the briefing.
 export { personOutcomeOf, readRepairsShadowComparison, repairsComparisonCounts } from "./shadowReport.js";
+// RW-R5 slice 1: the code rule closes a case once its 360 order completed (0774).
+export { closeBreakdownOnCompletionExecutor, repairsClosePlan, REPAIRS_CLOSE_ON_COMPLETION_STEP } from "./closeLoop.js";

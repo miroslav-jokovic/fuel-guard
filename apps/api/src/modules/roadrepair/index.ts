@@ -31,7 +31,7 @@ export {
 // RW-R3b's read half (D-RW55, D-RW60): proposed FleetPal issues and a person's approval, over 0753's door.
 // RW-R4: the road worker's choice of shop on `shop_now` (D-RW77) and, after approval, the driver sent (D-RW78), over
 // 0772's policy doors; and the chosen shop as the driver is told it.
-export { chooseBreakdownShopAsPolicy, readRepairShopPlace, sendBreakdownDriverAsPolicy } from "./breakdownShopChoice.js";
+export { chooseBreakdownShopAsPolicy, closeBreakdownOnCompletionAsPolicy, readRepairShopPlace, sendBreakdownDriverAsPolicy } from "./breakdownShopChoice.js";
 export { approveBreakdownIssue, proposeBreakdownIssue, readProposedBreakdownIssues, type ProposedBreakdownIssue } from "./breakdownIssues.js";
 // R#6 reader (b): what lane F's `fleetpal.create_issue` reads and records, over 0753 (MAIN's adapter maps the port).
 export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdownIssue, type BreakdownIssueForWrite } from "./breakdownIssueWrite.js";
@@ -39,6 +39,7 @@ export { readBreakdownIssueActsByRun, readBreakdownIssueForWrite, recordBreakdow
 export { linkRepairWorkOrder, type BreakdownWorkOrderLinked } from "./breakdownWorkOrderLink.js";
 // S8a (Q-DA3 (a)): the driver's report, through the same doors.
 export { reportBreakdownFromDriver } from "./driverReport.js";
+export { readDriverTruck, type DriverTruck } from "./driverTruck.js";
 // RS6 (RW-S1b): the repair search. Callers outside this module use `orchestration/repairShopSearch.ts`'s
 // `findRepairShops`, which wires Overture's and FleetPal's readers into it.
 export {
@@ -48,3 +49,5 @@ export {
   type ShopSearchInput,
   type ShopSearchResult,
 } from "./shopSearch.js";
+// RW-R5 slice 3 (D-RW81): a new case names the repair it repeats (0774).
+export { linkBreakdownRepeatAsPolicy, readRecentRepairCase } from "./breakdownRepeats.js";

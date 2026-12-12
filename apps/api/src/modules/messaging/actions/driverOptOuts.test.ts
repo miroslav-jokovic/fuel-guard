@@ -111,7 +111,7 @@ describe("the driver line's STOP and START move the category opt-outs (D-ORC37)"
 
   it("a STOP to a categorised text opts the driver out of that category, on every channel, and reports it on the text", async () => {
     const rec = lineWorld("safety.text.first");
-    expect(await recordDriverLineInbound(rec.client, "+13125550100", "STOP", "stop", "in-1", NOW)).toBe(true);
+    expect((await recordDriverLineInbound(rec.client, "+13125550100", "STOP", "stop", "in-1", NOW)).tied).toBe(true);
     expect(rec.writtenRows("driver_message_optouts")).toEqual([
       { org_id: ORG, driver_id: DRIVER, category: "safety", channel: "all", state: "opted_out", source: "sms_stop", recorded_at: NOW.toISOString() },
     ]);
@@ -123,7 +123,7 @@ describe("the driver line's STOP and START move the category opt-outs (D-ORC37)"
     // The key both idle senders write (IDLE-TEXTS' `sendIdleText` and the idling playbook): before 2026-12-03 it
     // was `idle_text_first`, which `driverMessageCategory` reads as uncategorised, and this STOP recorded nothing.
     const rec = lineWorld(idleMessageTemplateKey("first"));
-    expect(await recordDriverLineInbound(rec.client, "+13125550100", "STOP", "stop", "in-5", NOW)).toBe(true);
+    expect((await recordDriverLineInbound(rec.client, "+13125550100", "STOP", "stop", "in-5", NOW)).tied).toBe(true);
     expect(rec.writtenRows("driver_message_optouts")).toEqual([
       { org_id: ORG, driver_id: DRIVER, category: "idling", channel: "all", state: "opted_out", source: "sms_stop", recorded_at: NOW.toISOString() },
     ]);
@@ -142,7 +142,7 @@ describe("the driver line's STOP and START move the category opt-outs (D-ORC37)"
 
   it("a START resumes what the line's STOP opted out of, and leaves an opt-out from the app's own control", async () => {
     const rec = lineWorld(null, [stopped("safety"), stopped("route", "2026-12-01T10:00:00Z", "driver_app")]);
-    expect(await recordDriverLineInbound(rec.client, "+13125550100", "START", "start", "in-4", NOW)).toBe(true);
+    expect((await recordDriverLineInbound(rec.client, "+13125550100", "START", "start", "in-4", NOW)).tied).toBe(true);
     expect(rec.writtenRows("driver_message_optouts")).toEqual([
       { org_id: ORG, driver_id: DRIVER, category: "safety", channel: "all", state: "resumed", source: "sms_start", recorded_at: NOW.toISOString() },
     ]);

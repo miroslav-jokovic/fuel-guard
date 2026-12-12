@@ -72,7 +72,19 @@ export interface BreakdownSignal {
   openedFrom: DetectorBreakdownOrigin;
   source: { kind: string; id: string };
   at: string;
-  facts: { codes?: RepairsCodeFact[]; codesOmitted?: number; defect?: string };
+  facts: {
+    codes?: RepairsCodeFact[];
+    codesOmitted?: number;
+    defect?: string;
+    /**
+     * RW-R5 slice 3 (D-RW81): the VMRS systems the signal names (`signalVmrsSystems`), recorded when it is opened, so
+     * a repeat within 30 days is judged on what the case said at the time. Absent when not known (a DVIR whose type
+     * label could not be read).
+     */
+    vmrsSystems?: string[];
+  };
+  /** A DVIR defect's Samsara type id (`detail.defectTypeId`), for its label in the org's catalogue; not stored. */
+  defectTypeId?: string | null;
 }
 
 /**
@@ -131,5 +143,39 @@ export function signalOfWarning(w: RepairsWarning): BreakdownSignal | null {
     source: { kind: REPAIRS_WARNING_SOURCE_KIND, id: w.id },
     at: w.happenedAt,
     facts: origin === "stop_lamp" ? codeFacts(w.detail) : defectFacts(w.label),
+    ...(origin === "dvir" ? { defectTypeId: typeof w.detail.defectTypeId === "string" ? w.detail.defectTypeId : null } : {}),
   };
+}
+
+/**
+ * D-RW83 slice 2 (lane M, 2026-12-11; MAIN's Q3: `BREAKDOWN` only): a driver's text whose FIRST word is BREAKDOWN is
+ * the driver's own report, like the app's "Report a breakdown" button — a keyword, as STOP and HELP are, so it is
+ * deterministic and cannot misfire on "I'm broke" or "the pallet broke". Free text is RW-R3's AI read (D-RW40), never
+ * a word list here. The HELP reply's words are NOT changed to teach it (MAIN, 2026-12-11: they are part of the
+ * toll-free number's verified filing); the driver app and onboarding teach it.
+ */
+export const DRIVER_BREAKDOWN_KEYWORD = "breakdown";
+
+export function isDriverBreakdownText(body: string | null | undefined): boolean {
+  const first = (body ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ")[0];
+  return first === DRIVER_BREAKDOWN_KEYWORD;
+}
+
+/** The signal's source kind for a driver's message: the ledger row (`communications.id`) — never its text (0740). */
+export const DRIVER_REPLY_SOURCE_KIND = "communication";
+
+/**
+ * What a `driver_reply` signal carries to the door (0740/0746 `p_input.signal`): our own key and when, plus the
+ * channel. No words: the case page reads them from the ledger by id (lane R's, later). The same message twice is the
+ * same source, so the door writes it once.
+ */
+export interface DriverReplySignal {
+  source_kind: typeof DRIVER_REPLY_SOURCE_KIND;
+  source_id: string;
+  at: string;
+  facts: { channel: "sms" | "driver_app" };
+}
+
+export function driverReplySignal(communicationId: string, at: string, channel: "sms" | "driver_app"): DriverReplySignal {
+  return { source_kind: DRIVER_REPLY_SOURCE_KIND, source_id: communicationId, at, facts: { channel } };
 }
