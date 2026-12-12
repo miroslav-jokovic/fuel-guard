@@ -103,6 +103,15 @@ A new `RAILWAY_*` read is never the answer: read the platform-neutral name (`GIT
   `apps/web/e2e/` is `smoke.yml`'s, against production after a deploy, so a stubbed spec must never
   go there. Locally: build `dist` first (CI's placeholder `VITE_SUPABASE_*` values), then run `e2e:apply`.
 
+## Parallel chats: build boards
+
+Several chats on one plan work through a build board, `docs/plans/ship-pipeline/BUILD-BOARD-PRACTICE.md`
+(kit: `tools/build-board/`, `new-board.sh` starts one). MAIN alone writes `BOARD.md`; each lane alone
+writes its own status file, whose first line ends `next: … · needs MAIN: yes|no`; nobody pastes between
+chats, and after a restart the same prompt resumes each chat. One full `ci:local` per change, and the
+machine queues them (D-CIF8); never take CI turns on the board. Migration numbers and migration merges
+are MAIN's. Lanes per machine are a memory budget: at most 3 on a 24 GB Mac.
+
 ## Hard rules (each one is machine-enforced; the gate is named)
 
 - Schema changes ONLY as the next-numbered file in `supabase/migrations/` (`lint:migrations`). Never
