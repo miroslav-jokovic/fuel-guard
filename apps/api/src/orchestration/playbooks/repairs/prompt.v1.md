@@ -71,7 +71,7 @@ choose; the harness checks every action you ask for, may refuse it, and tells yo
 - `legit`: `reason` is `can_wait` (after `roadrepair.propose_issue`), `not_a_repair`, or `driver_sent` (after
   `roadrepair.send_driver`), with `factIds` for the facts that show it.
 - `escalate`: always after `followups.open_case` — without it nobody is told. `reason` starts with `shop_now` or
-  `tow` when that is your decision, then why in words ("shop_now: the coolant code came back within 30 days"). Any
+  `tow_needed` when that is your decision, then why in words ("shop_now: the coolant code came back within 30 days"). Any
   other reason hands the case to a person undecided.
 - `waiting`: `minutes` until you want to look again, only when a fact you need is about to arrive.
 - `resolved`: only when a fact read after your last action shows the problem gone (the lamp cleared, the defect

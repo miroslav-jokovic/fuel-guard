@@ -17,7 +17,8 @@ import type { RepairsFacts } from "./repairsTools.js";
  *   can_wait      — the unit can keep working; the shop gets it on record (`fleetpal.create_issue`, once ruled) and
  *                   the driver is told
  *   shop_now      — it needs a shop today (RW-R4 picks the shop from RS6's ranked list)
- *   tow           — it must not move (RW-R5 prepares the tow; always a person's approval, D-RW9)
+ *   tow           — it must not move: handed to a person as `tow_needed` (RW-R5, D-RW80); always a person's
+ *                   approval (D-RW9, D-RW24), never an automatic action
  *   not_a_repair  — the signal is not a repair (a sensor after a tire job, a lamp that cleared, a duplicate)
  *
  * ── HOW AN OUTCOME RIDES ON THE TURN'S ONE `decide` (W1's contract, no new engine kind) ──────────────────────
@@ -63,20 +64,42 @@ export const REPAIRS_LEGIT_OUTCOMES = ["can_wait", "not_a_repair"] as const sati
 export const REPAIRS_DRIVER_SENT_REASON = "driver_sent";
 /** The card's `legitReasons`: the two closing outcomes, and the send run's close. */
 export const REPAIRS_LEGIT_REASONS = [...REPAIRS_LEGIT_OUTCOMES, REPAIRS_DRIVER_SENT_REASON] as const;
-/** The outcomes that hand the case to a person until RW-R4/RW-R5 (`decide: escalate`, reason starting with the key). */
+/** The outcomes that hand the case to a person (`decide: escalate`, reason starting with the outcome's hand-off key). */
 export const REPAIRS_HANDOFF_OUTCOMES = ["shop_now", "tow"] as const satisfies readonly RepairsOutcome[];
+/**
+ * The key an escalate's reason starts with, per hand-off outcome. RW-R5 slice 4 (orders-v 15, D-RW80): the tow
+ * hand-off reads `tow_needed` on the desk — the person approves the tow; no `over_limit` (no limit exists, D-RW24).
+ * The one list the parser below and the prompt both read.
+ */
+export const REPAIRS_HANDOFF_KEYS: Readonly<Record<(typeof REPAIRS_HANDOFF_OUTCOMES)[number], string>> = { shop_now: "shop_now", tow: "tow_needed" };
 
 /** What a turn's `decide` chose: an outcome, `person` (handed off without one), or `undecided` (no decision yet). */
 export type RepairsChoice = RepairsOutcome | "person" | "undecided";
-const HANDOFF_KEY = new RegExp(`^\\s*(${REPAIRS_HANDOFF_OUTCOMES.join("|")})\\b`);
+const HANDOFF_KEY = new RegExp(`^\\s*(${Object.values(REPAIRS_HANDOFF_KEYS).join("|")})\\b`);
+const OUTCOME_OF_KEY = new Map(Object.entries(REPAIRS_HANDOFF_KEYS).map(([o, k]) => [k, o as RepairsOutcome]));
 
 export function repairsChoiceOf(d: OpsDecide): RepairsChoice {
   if (d.outcome === "legit") {
     if (d.reason === REPAIRS_DRIVER_SENT_REASON) return "shop_now";
     return (REPAIRS_LEGIT_OUTCOMES as readonly string[]).includes(d.reason) ? (d.reason as RepairsOutcome) : "person";
   }
-  if (d.outcome === "escalate") return (HANDOFF_KEY.exec(d.reason)?.[1] as RepairsOutcome | undefined) ?? "person";
+  if (d.outcome === "escalate") return OUTCOME_OF_KEY.get(HANDOFF_KEY.exec(d.reason)?.[1] ?? "") ?? "person";
   return "undecided";
+}
+
+/** The step key of the worker's `roadrepair.send_driver` act (RW-R4): the api plans it, the Shadow report reads it. */
+export const REPAIRS_SEND_DRIVER_STEP = "w_send_driver";
+
+/**
+ * D-RW82: what the Shadow report counts a run as — REPORTING ONLY, never the decision. In Shadow the send is a
+ * `would_act`, so 0772 records no `sent_to_driver` and D-RW79 refuses `driver_sent`: the run ends as a hand-off. The
+ * report counts a run whose send step was `would_act` as the would-be `shop_now` it completes, so a Shadow week reads
+ * as the live one would; any other run counts as `repairsChoiceOf` says.
+ */
+export function repairsShadowChoice(d: OpsDecide, steps: ReadonlyArray<{ stepKey: string; outcome: string }>): RepairsChoice {
+  const choice = repairsChoiceOf(d);
+  if (choice !== "person") return choice;
+  return steps.some((s) => s.stepKey === REPAIRS_SEND_DRIVER_STEP && s.outcome === "would_act") ? "shop_now" : choice;
 }
 
 export const REPAIRS_HOLDS = ["person_on_it", "unit_not_on_desk", "order_not_approved"] as const;

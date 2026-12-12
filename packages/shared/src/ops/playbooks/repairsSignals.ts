@@ -72,7 +72,19 @@ export interface BreakdownSignal {
   openedFrom: DetectorBreakdownOrigin;
   source: { kind: string; id: string };
   at: string;
-  facts: { codes?: RepairsCodeFact[]; codesOmitted?: number; defect?: string };
+  facts: {
+    codes?: RepairsCodeFact[];
+    codesOmitted?: number;
+    defect?: string;
+    /**
+     * RW-R5 slice 3 (D-RW81): the VMRS systems the signal names (`signalVmrsSystems`), recorded when it is opened, so
+     * a repeat within 30 days is judged on what the case said at the time. Absent when not known (a DVIR whose type
+     * label could not be read).
+     */
+    vmrsSystems?: string[];
+  };
+  /** A DVIR defect's Samsara type id (`detail.defectTypeId`), for its label in the org's catalogue; not stored. */
+  defectTypeId?: string | null;
 }
 
 /**
@@ -131,6 +143,7 @@ export function signalOfWarning(w: RepairsWarning): BreakdownSignal | null {
     source: { kind: REPAIRS_WARNING_SOURCE_KIND, id: w.id },
     at: w.happenedAt,
     facts: origin === "stop_lamp" ? codeFacts(w.detail) : defectFacts(w.label),
+    ...(origin === "dvir" ? { defectTypeId: typeof w.detail.defectTypeId === "string" ? w.detail.defectTypeId : null } : {}),
   };
 }
 

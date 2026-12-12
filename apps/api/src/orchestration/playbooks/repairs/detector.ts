@@ -41,12 +41,14 @@ import {
   REPAIRS_POLICY,
   REPAIRS_WARNING_KINDS,
   signalOfWarning,
+  signalVmrsSystems,
   type BreakdownSignal,
   type RepairsWarning,
   type TireHandoffFacts,
   type TireHandoffKind,
 } from "@silvicom/shared";
 import type { OpsSwitches } from "../../../modules/ops/index.js";
+import { linkIfRepeat, type RepeatDeps, type RepeatUnit } from "./repeats.js";
 
 /** What 0740's door takes (`open_breakdown_as_policy` p_input — roadrepair's `BreakdownPolicyInput`) and returns. */
 export interface BreakdownSignalInput {
@@ -90,6 +92,11 @@ export interface RepairsDetectorDeps {
   readHaulingTrucks(orgId: string): Promise<ReadonlyMap<string, string>>;
   /** The detectors' door, roadrepair's `openBreakdownAsPolicy` (0740 + 0746, D-RW39). */
   openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult | BreakdownSignalRefusal>;
+  /** RW-R5 slice 3: the org's DVIR defect-type labels (samsara `readDvirDefectTypeLabels`, held six hours). */
+  readDefectTypeLabels(orgId: string): Promise<ReadonlyMap<string, string>>;
+  /** RW-R5 slice 3 (D-RW81): the unit's newest repair closed in the window, and the link door (0774). */
+  readRecentRepair: RepeatDeps["readRecentRepair"];
+  linkRepeat: RepeatDeps["linkRepeat"];
 }
 
 export interface RepairsDetectorResult {
@@ -109,10 +116,13 @@ export interface RepairsDetectorResult {
   wouldOpen: number;
   /** A Samsara id the roster does not hold ("783 - OLD"): no case can name it. */
   unknownUnit: number;
+  /** RW-R5 slice 3: new cases linked to the repair they repeat (D-RW81); a failed link is counted, never the pass's. */
+  repeats: number;
+  repeatFailed: number;
 }
 
 const empty = (skipped: RepairsDetectorResult["skipped"], staleKinds: string[] = []): RepairsDetectorResult =>
-  ({ skipped, staleKinds, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 });
+  ({ skipped, staleKinds, signals: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0, repeats: 0, repeatFailed: 0 });
 
 /**
  * R#7 (audit 2026-12-09): which warning kinds this pass may trust. A stored warning's `still_active` is only as new
@@ -183,6 +193,9 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string,
   });
 
   const judgeOn = await haulingJudge(d, orgId, signals.some((s) => s.unitKind === "trailer"));
+  // RW-R5 slice 3: the DVIR labels, read once and only when a DVIR is here; unreadable → its systems stay unknown.
+  let labels: ReadonlyMap<string, string> | null | undefined;
+  const labelsOnce = async () => (labels === undefined ? (labels = await d.readDefectTypeLabels(orgId).catch(() => null)) : labels);
   for (const s of signals) {
     const truck = s.unitKind === "truck" ? units.trucksBySamsaraId.get(s.unitSamsaraId) : undefined;
     const trailer = s.unitKind === "trailer" ? units.trailersBySamsaraId.get(s.unitSamsaraId) : undefined;
@@ -195,16 +208,41 @@ export async function detectRepairSignals(d: RepairsDetectorDeps, orgId: string,
       out.wouldOpen += 1;
       continue;
     }
+    const systems = await systemsOfSignal(s, labelsOnce);
     const r = await d.openFromSignal(orgId, REPAIRS_POLICY, {
       unit_kind: s.unitKind,
       ...(truck ? { vehicle_id: truck.id } : { trailer_id: trailer!.id }),
       opened_from: s.openedFrom,
-      signal: { source_kind: s.source.kind, source_id: s.source.id, at: s.at, facts: s.facts },
+      signal: { source_kind: s.source.kind, source_id: s.source.id, at: s.at, facts: systems ? { ...s.facts, vmrsSystems: systems } : s.facts },
     });
     if (!("id" in r)) out.refused += 1;
-    else if (r.created) out.opened += 1;
-    else if (r.recorded) out.added += 1;
+    else if (r.created) {
+      out.opened += 1;
+      const unit: RepeatUnit = truck ? { kind: "truck", vehicleId: truck.id } : { kind: "trailer", trailerId: trailer!.id };
+      await countRepeat(out, () => linkIfRepeat(d, orgId, REPAIRS_POLICY, unit, r.id, systems ?? [], new Date()));
+    } else if (r.recorded) out.added += 1;
     else out.unchanged += 1;
   }
   return out;
+}
+
+/**
+ * RW-R5 slice 3 (D-RW81): the VMRS systems a signal names, recorded on it — a lamp's from its codes, a DVIR's from its
+ * type label. Null when not known (a DVIR whose label could not be read): nothing is recorded, never a guess.
+ */
+async function systemsOfSignal(s: BreakdownSignal, labels: () => Promise<ReadonlyMap<string, string> | null>): Promise<string[] | null> {
+  if (s.openedFrom === "stop_lamp") return signalVmrsSystems({ kind: "lamp", codes: s.facts.codes ?? [] });
+  const all = await labels();
+  if (!all) return null;
+  return signalVmrsSystems({ kind: "dvir", typeLabel: s.defectTypeId ? (all.get(s.defectTypeId) ?? null) : null });
+}
+
+/** A repeat link counted; a throw is counted too and never fails the pass (the case is open either way). */
+export async function countRepeat(out: { repeats: number; repeatFailed: number }, link: () => Promise<string>): Promise<void> {
+  try {
+    if ((await link()) === "linked") out.repeats += 1;
+  } catch (e) {
+    out.repeatFailed += 1;
+    console.error("[repairs] repeat link failed:", e instanceof Error ? e.message : e);
+  }
 }

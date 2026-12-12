@@ -25,8 +25,8 @@ describe("warning desk — which sources this pass collected (R#7)", () => {
 
 // T1#1 + D-RW66: a detector that throws never fails the pass or the other detector, and is counted for the alarm.
 describe("warning desk — the repair detectors fail alone and are counted (T1#1, D-RW66)", () => {
-  const signalsOk: RepairsDetectorResult = { skipped: null, staleKinds: [], signals: 1, opened: 1, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0 };
-  const tiresOk: TireDetectorResult = { skipped: null, handoffs: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0 };
+  const signalsOk: RepairsDetectorResult = { skipped: null, staleKinds: [], signals: 1, opened: 1, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, unknownUnit: 0, repeats: 0, repeatFailed: 0 };
+  const tiresOk: TireDetectorResult = { skipped: null, handoffs: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, repeats: 0, repeatFailed: 0 };
   const boom = async (): Promise<never> => { throw new Error("tire_signal_episodes: statement timeout"); };
 
   it("the tire detector throws → tires null, the signal detector still ran, failed = 1", async () => {

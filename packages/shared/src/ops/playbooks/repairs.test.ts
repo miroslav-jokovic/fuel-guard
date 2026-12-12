@@ -10,6 +10,8 @@ import {
   repairsCaseSignals,
   repairsChoiceOf,
   repairsClosesOnCompletion,
+  repairsShadowChoice,
+  REPAIRS_SEND_DRIVER_STEP,
   repairsPlaybook,
   repairsResolved,
   type RepairsCaseFacts,
@@ -34,7 +36,10 @@ describe("the repairs playbook's outcome on the turn's decide (RW-R3)", () => {
     expect(repairsChoiceOf({ outcome: "legit", reason: "can_wait", factIds: ["x"], summary: "s" })).toBe("can_wait");
     expect(repairsChoiceOf({ outcome: "legit", reason: "not_a_repair", factIds: ["x"], summary: "s" })).toBe("not_a_repair");
     expect(repairsChoiceOf({ outcome: "escalate", reason: "shop_now: coolant temperature code with a comeback", summary: "s" })).toBe("shop_now");
-    expect(repairsChoiceOf({ outcome: "escalate", reason: " tow — the driver says it will not start", summary: "s" })).toBe("tow");
+    // RW-R5 slice 4 (D-RW80): the tow hand-off's key is `tow_needed`; a bare `tow` is no key, so it reads "a person".
+    expect(repairsChoiceOf({ outcome: "escalate", reason: " tow_needed — the driver says it will not start", summary: "s" })).toBe("tow");
+    expect(repairsChoiceOf({ outcome: "escalate", reason: "tow — the driver says it will not start", summary: "s" })).toBe("person");
+    expect(repairsChoiceOf({ outcome: "escalate", reason: "over_limit: estimate is high", summary: "s" })).toBe("person");
   });
 
   it("anything else is a person's decision or none — never read as can_wait", () => {
@@ -151,5 +156,17 @@ describe("the road worker's card (RW-R3)", () => {
       expect(only).toMatchObject({ id: `${t.def.key}.known`, value: false });
       expect(only!.text).toContain("could not be read this turn");
     }
+  });
+});
+
+describe("the Shadow report's count (D-RW82) — reporting only, never the decision", () => {
+  const handOff = { outcome: "escalate" as const, reason: "the send was not recorded", summary: "s" };
+  it("a hand-off whose send step was would_act counts as the would-be shop_now it completes", () => {
+    expect(repairsShadowChoice(handOff, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "would_act" }])).toBe("shop_now");
+  });
+  it("a send that was held, or none, leaves the hand-off a person's; other outcomes are repairsChoiceOf's", () => {
+    expect(repairsShadowChoice(handOff, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "held" }])).toBe("person");
+    expect(repairsShadowChoice(handOff, [{ stepKey: "hand_off", outcome: "would_act" }])).toBe("person");
+    expect(repairsShadowChoice({ outcome: "legit", reason: "can_wait", factIds: ["x"], summary: "s" }, [{ stepKey: REPAIRS_SEND_DRIVER_STEP, outcome: "would_act" }])).toBe("can_wait");
   });
 });

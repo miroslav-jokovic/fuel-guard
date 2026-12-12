@@ -9,9 +9,9 @@ import type { OpsStore } from "../../../modules/ops/index.js";
 import type { Env } from "../../../env.js";
 import { readTrailersOnLoads } from "../../../modules/loads/index.js";
 import { readCompletedOrdersForCases } from "../../../modules/maintenance/index.js";
-import { listBreakdowns, openBreakdownAsPolicy, readBreakdown } from "../../../modules/roadrepair/index.js";
+import { linkBreakdownRepeatAsPolicy, listBreakdowns, openBreakdownAsPolicy, readBreakdown, readRecentRepairCase } from "../../../modules/roadrepair/index.js";
 import { readSamsaraSubjects, readUnitSamsaraId } from "../../../modules/roster/index.js";
-import { listActiveWarnings, readTireSignals, readTrailerAirStandings } from "../../../modules/samsara/index.js";
+import { listActiveWarnings, readDvirDefectTypeLabels, readTireSignals, readTrailerAirStandings } from "../../../modules/samsara/index.js";
 import { readTruckTireJobs } from "../tires/index.js";
 import type { RepairsDetectorDeps } from "./detector.js";
 import { gatherRepairsFacts, repairsGatherReaders } from "./gather.js";
@@ -19,8 +19,12 @@ import { repairsRuntime, repairsWorker, startRepairsRuns } from "./runtime.js";
 import { TIRE_HANDOFF_EPISODE_KINDS, type TireDetectorDeps } from "./tireDetector.js";
 import { startRepairsCheckbackRunsForOrg } from "../repairsCheckback/readers.js";
 
-export function repairsDetectorReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">): RepairsDetectorDeps {
+export function repairsDetectorReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">, env: Env): RepairsDetectorDeps {
   return {
+    // RW-R5 slice 3 (D-RW81): the DVIR type labels for the VMRS table, the unit's recent repair, and 0774's link door.
+    readDefectTypeLabels: (orgId) => readDvirDefectTypeLabels(admin, env, orgId),
+    readRecentRepair: (orgId, unit, since) => readRecentRepairCase(admin, orgId, unit, since),
+    linkRepeat: (orgId, policy, id, prior, system) => linkBreakdownRepeatAsPolicy(admin, orgId, policy, id, prior, system),
     readSwitches: (orgId) => store.readSwitches(orgId, REPAIRS_CASES_KEY), // R#3: the detectors' own switch
     roadrepairOn: async (orgId) => (await orgModuleSet(admin, orgId, ["roadrepair"])).has("roadrepair"),
     listActiveWarnings: (orgId, kinds) => listActiveWarnings(admin, orgId, kinds),
@@ -36,9 +40,11 @@ export function repairsDetectorReaders(admin: SupabaseClient, store: Pick<OpsSto
  * playbook's `readTruckTireJobs`; no tire table is named in lane R. `readTireSignals` returns open episodes and those
  * ended since `sinceIso`; passing `now` keeps it to the open ones (`tireHandoff` skips ended episodes either way).
  */
-export function repairsTireReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">): TireDetectorDeps {
-  const base = repairsDetectorReaders(admin, store);
+export function repairsTireReaders(admin: SupabaseClient, store: Pick<OpsStore, "readSwitches">, env: Env): TireDetectorDeps {
+  const base = repairsDetectorReaders(admin, store, env);
   return {
+    readRecentRepair: base.readRecentRepair,
+    linkRepeat: base.linkRepeat,
     readSwitches: base.readSwitches,
     roadrepairOn: base.roadrepairOn,
     openFromSignal: base.openFromSignal,

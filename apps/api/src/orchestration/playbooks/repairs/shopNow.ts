@@ -17,7 +17,7 @@
 // proposes `EMERGENCY` as the repair class (D-RW33: a breakdown proposes it; the approver confirms).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { chooseBreakdownShopAction, draftRepairWorkOrderAction, pickableShops, REPAIRS_POLICY, sendBreakdownDriverAction, type RepairsRunFacts } from "@silvicom/shared";
+import { chooseBreakdownShopAction, draftRepairWorkOrderAction, pickableShops, REPAIRS_POLICY, REPAIRS_SEND_DRIVER_STEP, sendBreakdownDriverAction, type RepairsRunFacts } from "@silvicom/shared";
 import type { OpsActionExecutor, OpsPlannedAction, OpsRunRow, OpsWorkerActionTool } from "../../../modules/ops/index.js";
 import { chooseBreakdownShopAsPolicy, isBreakdownFailure, sendBreakdownDriverAsPolicy } from "../../../modules/roadrepair/index.js";
 import { offeredComponents } from "./proposeIssue.js";
@@ -25,7 +25,8 @@ import { repairsHandOff } from "./runtime.js";
 
 export const REPAIRS_CHOOSE_SHOP_STEP = "w_choose_shop";
 export const REPAIRS_DRAFT_STEP = "w_draft_work_order";
-export const REPAIRS_SEND_DRIVER_STEP = "w_send_driver";
+// The send step's key is shared: the Shadow report counts it (D-RW82, `repairsShadowChoice`).
+export { REPAIRS_SEND_DRIVER_STEP };
 /** Job lines a worker drafts: the case's problem, in a few lines a person then edits. */
 const DRAFT_LINES_MAX = 5;
 
