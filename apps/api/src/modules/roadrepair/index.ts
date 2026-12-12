@@ -49,3 +49,5 @@ export {
   type ShopSearchInput,
   type ShopSearchResult,
 } from "./shopSearch.js";
+// RW-R5 slice 3 (D-RW81): a new case names the repair it repeats (0774).
+export { linkBreakdownRepeatAsPolicy, readRecentRepairCase } from "./breakdownRepeats.js";

@@ -33,8 +33,10 @@ import {
   type TireHandoff,
   type TireSignalEpisode,
   type TrailerAirStanding,
+  TIRE_VMRS_SYSTEM,
 } from "@silvicom/shared";
-import { haulingJudge, modeOfUnit, type BreakdownSignalInput, type BreakdownSignalRefusal, type BreakdownSignalResult, type RepairsDetectorDeps } from "./detector.js";
+import { countRepeat, haulingJudge, modeOfUnit, type BreakdownSignalInput, type BreakdownSignalRefusal, type BreakdownSignalResult, type RepairsDetectorDeps } from "./detector.js";
+import { linkIfRepeat, type RepeatDeps } from "./repeats.js";
 
 /** The episode kinds a hand-off can come from (tireHandoff.ts): flat and air_loss, and dead_sensor after a job. */
 export const TIRE_HANDOFF_EPISODE_KINDS = ["flat", "air_loss", "dead_sensor"] as const;
@@ -47,6 +49,9 @@ export interface TireDetectorDeps extends Pick<RepairsDetectorDeps, "readSwitche
   /** Every trailer's 14-day standing (samsara `readTrailerAirStandings`). */
   readTrailerStandings(orgId: string, now: Date): Promise<TrailerAirStanding[]>;
   openFromSignal(orgId: string, policy: string, input: BreakdownSignalInput): Promise<BreakdownSignalResult | BreakdownSignalRefusal>;
+  /** RW-R5 slice 3 (D-RW81): the unit's newest repair closed in the window, and the link door (0774). */
+  readRecentRepair: RepeatDeps["readRecentRepair"];
+  linkRepeat: RepeatDeps["linkRepeat"];
 }
 
 export interface TireDetectorResult {
@@ -58,10 +63,13 @@ export interface TireDetectorResult {
   unchanged: number;
   refused: number;
   wouldOpen: number;
+  /** RW-R5 slice 3: new cases linked to the repair they repeat; a failed link is counted, never the pass's. */
+  repeats: number;
+  repeatFailed: number;
 }
 
 const empty = (skipped: TireDetectorResult["skipped"]): TireDetectorResult =>
-  ({ skipped, handoffs: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0 });
+  ({ skipped, handoffs: 0, opened: 0, added: 0, unchanged: 0, refused: 0, wouldOpen: 0, repeats: 0, repeatFailed: 0 });
 
 /** The hand-offs for this pass: tireHandoff's three functions over the readers' rows. */
 export async function readTireHandoffs(d: TireDetectorDeps, orgId: string, now: Date): Promise<TireHandoff[]> {
@@ -96,10 +104,14 @@ export async function detectTireHandoffs(d: TireDetectorDeps, orgId: string, now
       unit_kind: h.unit.kind,
       ...(h.unit.kind === "truck" ? { vehicle_id: h.unit.vehicleId } : { trailer_id: h.unit.trailerId }),
       opened_from: "tire_worker",
-      signal: { source_kind: h.sourceKind, source_id: h.sourceId, at: h.since, facts: { kind: h.kind, ...h.facts } },
+      // RW-R5 slice 3 (D-RW81): a tire hand-off is tires — recorded so a repeat is judged on what the case said.
+      signal: { source_kind: h.sourceKind, source_id: h.sourceId, at: h.since, facts: { kind: h.kind, ...h.facts, vmrsSystems: [TIRE_VMRS_SYSTEM] } },
     });
     if (!("id" in r)) out.refused += 1;
-    else if (r.created) out.opened += 1;
+    else if (r.created) {
+      out.opened += 1;
+      await countRepeat(out, () => linkIfRepeat(d, orgId, REPAIRS_POLICY, h.unit, r.id, [TIRE_VMRS_SYSTEM], now));
+    }
     else if (r.recorded) out.added += 1;
     else out.unchanged += 1;
   }
