@@ -125,6 +125,40 @@ export async function advance(
 }
 
 /**
+ * A sweep walked the resource WHOLE and had nothing to move the position past — the vendor changed nothing since
+ * the last one. The position is deliberately untouched (moving it to "now" would skip whatever the vendor stamped
+ * between our last page and this read); only `last_run_at` says the sweep ran, and `last_error` is cleared,
+ * because the walk that just succeeded answers whatever failed before it.
+ *
+ * ⚠ Until 2026-12-12 a sweep that found nothing wrote NOTHING, so `last_run_at` meant "when the vendor last
+ * changed something", not "when we last looked". `readFleetpalPaperworkSyncedAt` reads it as the second: an evening
+ * with no new purchase orders aged FleetPal's paperwork past its 3-hour bound while every two-hourly sweep came back
+ * `ok`, and the D-ORC36 breaker held `repair_bills` `connector_stale` all night (production alarm
+ * `silvicom-production-ops-breaker-open`, 2026-12-11 → 12-12: 331, then 700+ minutes open on a healthy feed).
+ */
+export async function recordCaughtUp(
+  admin: SupabaseClient,
+  orgId: string,
+  resource: string,
+): Promise<{ ok: true } | { error: string }> {
+  const patch = { last_run_at: new Date().toISOString(), last_error: null };
+  const { data, error } = await admin
+    .from("fleetpal_sync_state")
+    .update(patch)
+    .eq("org_id", orgId)
+    .eq("resource", resource)
+    .select("resource");
+  if (error) return { error: error.message };
+  if (data && data.length > 0) return { ok: true };
+  // Never run, and the vendor has nothing: a row with no position, so the next sweep is still a full walk.
+  const { error: insertError } = await admin
+    .from("fleetpal_sync_state")
+    .insert({ org_id: orgId, resource, ...patch, rows_seen: 0 });
+  if (insertError) return { error: insertError.message };
+  return { ok: true };
+}
+
+/**
  * A sweep failed. The position is deliberately untouched — see `advance`. This exists so a failure
  * is visible on the collector's status read rather than only in a log nobody greps.
  */
@@ -154,7 +188,8 @@ export const FLEETPAL_PAPERWORK_RESOURCES = ["units", "work-orders", "purchase-o
 
 /**
  * When FleetPal's paperwork was last swept WHOLE for this org (lane B audit B#9): the oldest of those sweeps, so one
- * stalled resource makes the whole answer old. Null when any of them never ran or its last run failed —
+ * stalled resource makes the whole answer old. "Swept" means walked, changes or not: `advance` stamps a sweep that
+ * moved the position and `recordCaughtUp` one that found nothing new. Null when any of them never ran or its last run failed —
  * `recordFailure` stamps `last_run_at` on a failure too, so a failing row says nothing about when data last arrived,
  * and "unknown" must read as stale, never as fresh. A failed read throws.
  */

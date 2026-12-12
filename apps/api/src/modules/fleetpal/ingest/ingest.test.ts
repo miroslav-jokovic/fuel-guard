@@ -226,12 +226,23 @@ describe("the watermark", () => {
     expect(result.advancedTo).toBe("2026-09-01T00:00:00Z");
   });
 
-  it("⚠ does not move when the page was empty", async () => {
+  it("⚠ does not move when the page was empty, but stamps that the sweep ran", async () => {
     const { client } = clientWith([page([])]);
-    const rec = recorderWith();
+    const rec = recorderWith({
+      state: [{ resource: "work-orders", watermark: "2026-09-01T00:00:00Z", window_end: null, last_run_at: "2026-09-01T00:05:00Z", last_error: "server: 502", rows_seen: 4 }],
+    });
+    const before = Date.now();
     const result = await runIngest({ admin: rec.client, client, orgId: ORG }, workOrdersIngest);
     expect(result).toEqual({ resource: "work-orders", fetched: 0, staged: 0, advancedTo: null, error: null });
-    expect(rec.queries.filter((q) => q.table === "fleetpal_sync_state" && q.write)).toEqual([]);
+    const writes = rec.writtenRows("fleetpal_sync_state");
+    expect(writes.length).toBeGreaterThan(0);
+    // No position: moving it to "now" would skip what the vendor stamped between our last page and this read.
+    expect(writes.every((row) => !("watermark" in row) && !("window_end" in row))).toBe(true);
+    // Production 2026-12-11: six clean sweeps found no new purchase orders and wrote nothing, so the paperwork
+    // freshness the D-ORC36 breaker reads aged past its bound on a healthy feed and held repair_bills all night.
+    expect(Date.parse(String(writes[0]!.last_run_at))).toBeGreaterThanOrEqual(before);
+    expect(writes[0]!.last_error).toBeNull(); // the walk that just succeeded answers the failure before it
+    expectOrgScoped(rec, ORG);
   });
 });
 

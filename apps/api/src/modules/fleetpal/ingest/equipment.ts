@@ -6,7 +6,7 @@ import {
   type FleetpalPmSchedule,
 } from "@silvicom/shared";
 import { FleetpalError } from "../errors.js";
-import { advance, getSyncState, recordFailure } from "../syncState.js";
+import { advance, getSyncState, recordCaughtUp, recordFailure } from "../syncState.js";
 import { stageUnit } from "../units.js";
 import type { IngestContext, IngestResult, ResourceIngest } from "./types.js";
 
@@ -39,7 +39,10 @@ export async function ingestUnits(ctx: IngestContext): Promise<IngestResult> {
   try {
     const rows = await client.walk("/v1/units/", fleetpalUnitSchema, since ? { updated_after: since } : {});
     if (rows.length === 0) {
-      return { resource, fetched: 0, staged: 0, advancedTo: null, error: null };
+      // Nothing changed, the position stays — but the sweep ran, and units are one of the paperwork sweeps the
+      // D-ORC36 breaker reads as "when we last looked" (`recordCaughtUp`, 2026-12-12).
+      const caughtUp = await recordCaughtUp(admin, orgId, resource);
+      return { resource, fetched: 0, staged: 0, advancedTo: null, error: "error" in caughtUp ? caughtUp.error : null };
     }
     const ordered = [...rows].sort((a, b) => (a.updated ?? "").localeCompare(b.updated ?? ""));
 
@@ -69,6 +72,10 @@ export async function ingestUnits(ctx: IngestContext): Promise<IngestResult> {
       // After the move, because `advance` clears `last_error`.
       await recordFailure(admin, orgId, resource, failure);
       return { resource, fetched: rows.length, staged, advancedTo, error: failure };
+    }
+    if (advancedTo === null) {
+      const caughtUp = await recordCaughtUp(admin, orgId, resource);
+      if ("error" in caughtUp) return { resource, fetched: rows.length, staged, advancedTo, error: caughtUp.error };
     }
     return { resource, fetched: rows.length, staged, advancedTo, error: null };
   } catch (e) {
@@ -132,7 +139,10 @@ export async function ingestPmSchedules(ctx: IngestContext): Promise<IngestResul
       since ? { updated_after: since } : {},
     );
     if (rows.length === 0) {
-      return { resource, fetched: 0, staged: 0, advancedTo: null, error: null };
+      // Nothing changed, the position stays — but the sweep ran, and units are one of the paperwork sweeps the
+      // D-ORC36 breaker reads as "when we last looked" (`recordCaughtUp`, 2026-12-12).
+      const caughtUp = await recordCaughtUp(admin, orgId, resource);
+      return { resource, fetched: 0, staged: 0, advancedTo: null, error: "error" in caughtUp ? caughtUp.error : null };
     }
 
     const schedules = rows.map((row: FleetpalPmSchedule) => ({
