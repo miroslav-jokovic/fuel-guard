@@ -8,7 +8,7 @@ import {
 } from "@silvicom/shared";
 import type { Env } from "../../../env.js";
 import { reconcileWithSamsara, SamsaraUnavailableError } from "../../samsara/index.js";
-import { n } from "./loaders.js";
+import { n, tankLevelOf } from "./loaders.js";
 import type { FtxnRow, ScoreOpts } from "./loaders.js";
 
 export type ReconStatus = "success" | "no_data" | "failed" | "skipped";
@@ -255,6 +255,8 @@ export function applyReconciledContext(result: ReconResult, txn: TxnView, r: Ftx
   // Live geocoding is part of this fill's rule context immediately; do not wait for a later rebuild.
   txn.stationLat = result.stationLat;
   txn.stationLng = result.stationLng;
+  // The levels this pass just read bracket THIS fill; the stored row's may predate them.
+  txn.tankLevel = tankLevelOf(result.fuelingTimeBasis, result.tankPctBefore, result.tankPctAfter);
   const telematicsConfirmed =
     result.fuelingTimeBasis === "tank_confirmed" ||
     (result.reconAt != null && result.samsaraLocationMatched === true);

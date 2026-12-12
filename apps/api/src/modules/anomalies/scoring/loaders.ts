@@ -155,7 +155,23 @@ export function toTxnView(r: FtxnRow): TxnView {
     // WP-BEH: resolved station pin — distance-based same-site / impossible-travel inputs.
     stationLat: n(r.station_lat),
     stationLng: n(r.station_lng),
+    tankLevel: tankLevelOf(r.fueling_time_basis, n(r.samsara_fuel_pct_before), n(r.samsara_fuel_pct_after)),
   };
+}
+
+/**
+ * The bracketing sender levels of a TANK-CONFIRMED fill, both in [0, 100], else null
+ * (TxnView.tankLevel, D-MPG7). One function for the stored row here and the live recon result in
+ * `applyReconciledContext`, so the two cannot disagree about which fills carry a level.
+ */
+export function tankLevelOf(
+  basis: string | null | undefined,
+  beforePct: number | null,
+  afterPct: number | null,
+): TxnView["tankLevel"] {
+  if (basis !== "tank_confirmed") return null;
+  const inRange = (x: number | null): x is number => x != null && x >= 0 && x <= 100;
+  return inRange(beforePct) && inRange(afterPct) ? { beforePct, afterPct } : null;
 }
 
 export async function loadThresholds(admin: SupabaseClient, orgId: string): Promise<Thresholds> {

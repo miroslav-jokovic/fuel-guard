@@ -54,5 +54,14 @@
  * every case before the start date is already closed, and re-scoring touches only OPEN cases — one that
  * still has a tank signal is lowered to a review, any other is superseded. Measured at 15:46 UTC that
  * day: 0 cases opened since the reset.
+ *
+ * **5 (2026-12-08)** — D-MPG7: a per-fill MPG's burned fuel is corrected by the change in tank level
+ * between two tank-confirmed fills (`spanBurn.ts`) instead of assuming both topped off. `computed_mpg`
+ * is a derived field the rules read — `mpg_deviation`, `mpg_sustained_decline` and every rule that
+ * takes `effectiveBaseline` — so this file's trigger applies. Truck 844's 12-04 fill, charted at
+ * 1.29 MPG because the fill before it was 50 gal into a near-empty tank, is the case that surfaced it.
+ * Measured over 3,649 tank-confirmed spans (120 days to 2026-12-08): spans below 4 MPG 147 → 70,
+ * above 10 MPG 211 → 118, per-truck dispersion 7.7% → 7.2%, median 6.99 unchanged. Fills whose span
+ * has an unconfirmed end keep the fill-to-full figure and their verdict.
  */
-export const SCORING_VERSION = 4;
+export const SCORING_VERSION = 5;

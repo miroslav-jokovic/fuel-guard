@@ -107,3 +107,5 @@ export {
 } from "./windowMilesAggregate.js";
 export type { WindowOdoAggregate } from "./windowMilesAggregate.js";
 export { SCORING_VERSION } from "./scoringVersion.js";
+export { spanBurnGallons, tankLevelScaleGal } from "./spanBurn.js";
+export type { SpanBurn, SpanBurnBasis } from "./spanBurn.js";

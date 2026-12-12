@@ -134,7 +134,7 @@ describe("loadConsumptionContext — intermediate gallons", () => {
       vehicle,
     );
     const mpgs = ctx.recentTxns
-      .map((t, i) => computedMpg(t, ctx.recentTxns[i - 1] ?? null, t.intermediateGallons ?? 0))
+      .map((t, i) => computedMpg(t, ctx.recentTxns[i - 1] ?? null, t.intermediateGallons ?? 0, 0))
       .filter((m): m is number => m != null);
     // Every span is 6.0 MPG. Dropping the blank-odometer gallons made b2 read 8.4 and dragged the
     // median baseline up, so the next honest 6.0-MPG fill fired mpg_deviation against itself.

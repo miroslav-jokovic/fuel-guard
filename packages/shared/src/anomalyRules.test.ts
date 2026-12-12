@@ -1352,8 +1352,8 @@ describe("WP4 intermediate (skipped-fill) gallons enter the consumption math", (
     expect(ids(ctx({ vehicle: reliable }))).not.toContain("mpg_deviation");
   });
   it("computedMpg includes extra gallons", () => {
-    expect(computedMpg(txn(), { ...txn(), id: "p", odometer: 99400 }, 60)).toBeCloseTo(4.0, 1);
-    expect(computedMpg(txn(), { ...txn(), id: "p", odometer: 99400 })).toBeCloseTo(6.67, 1);
+    expect(computedMpg(txn(), { ...txn(), id: "p", odometer: 99400 }, 60, 0)).toBeCloseTo(4.0, 1);
+    expect(computedMpg(txn(), { ...txn(), id: "p", odometer: 99400 }, 0, 0)).toBeCloseTo(6.67, 1);
   });
 });
 
