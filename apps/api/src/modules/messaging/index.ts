@@ -23,6 +23,7 @@ export { keysAlreadySent, notify, revokePushTokens } from "./notify.js";
 export { recordCommunication, recordCommunicationEvent, type RecordOptions } from "./communications.js";
 export { recordEmailSend, recordSmsSend } from "./communicationsSenders.js";
 export { readCaseCommunications, type CaseCommunication, type CaseCommunicationScope } from "./communicationsReads.js"; // ORC-C3, on assignment: a case's messages for the desk
+export { readRunTextReply, type RunTextReply } from "./runReplies.js"; // RW-R5 slice 2: a run's text and the driver's first answer (D-RW85)
 // The orchestrator's driver actions and what became of them (ORC-M2, D-ORC15/D-ORC18 amended 2026-12-02).
 export { messageDriver } from "./actions/messageDriver.js";
 export { textDriver } from "./actions/textDriver.js";
