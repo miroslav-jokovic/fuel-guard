@@ -35,15 +35,21 @@ const { composeBrokerMailDraft, queueBrokerMailDraft, closeBrokerMail, readBroke
 const AI = { client: {} as MessagesClient, model: "claude-haiku-5-5" };
 let rec: SupabaseRecorder;
 let threadState = "waiting";
+let kind = "load";
+let bodies: { body: string }[] = [];
+const TEXT = "Hi Ivo,\nWhat is the ETA on this one?";
 
 beforeEach(() => {
   sent.length = 0;
   threadState = "waiting";
+  kind = "load";
+  bodies = [{ body: TEXT }];
   modelText = "Hi, truck 412 is 86 miles from Dallas, TX, ETA 2:30 PM. Thanks, Ivo";
   rec = createSupabaseRecorder({
     tables: {
       broker_mail_messages: () => [{ id: MSG, org_id: ORG, owner_user_id: IVO, mailbox: "ivo@silvicominc.com", received_at: "2026-11-27T15:40:00Z",
-        from_address: "anna@chrobinson.com", subject: "RE: 48213 ETA? (secret words)", thread_state: threadState, ask_kinds: ["eta"], load_id: LOAD }],
+        from_address: "anna@chrobinson.com", subject: "RE: 48213 ETA? (secret words)", thread_state: threadState, ask_kinds: ["eta"], load_id: LOAD, message_kind: kind }],
+      broker_mail_bodies: () => bodies,
       broker_mail_drafts: (q) => (q.write ? [{ id: "00000000-0000-4000-8000-0000000000f1" }] : []),
       mail_gateway_config: [{ org_id: ORG, enabled: true }],
       loads: [{ id: LOAD, org_id: ORG, ref: "48213" }],
@@ -60,7 +66,7 @@ describe("compose", () => {
     const req = JSON.stringify(sent[0]);
     expect(req).toContain("86");
     expect(req).toContain("Ivo");
-    expect(req).not.toMatch(/secret words|anna@|chrobinson\.com/);
+    expect(req).not.toMatch(/secret words|anna@|chrobinson\.com|ETA on this one/);
     if (r.ok) expect(r.value.factsIncluded).toEqual(["truck", "miles_left", "eta", "next_stop", "trailer"]);
     const ledger = rec.rpcs().find((c) => c.fn === "broker_mail_record_compose");
     expect(ledger?.args).toMatchObject({ p_org: ORG, p_outcome: "drafted", p_input_tokens: 900, p_output_tokens: 80, p_yyyymm: "2026-11" });
@@ -112,6 +118,27 @@ describe("queue and close", () => {
     const own = await readBrokerMailDetail(rec.client, ORG, IVO, false, MSG);
     expect(own).toMatchObject({ ok: true, value: { isOwner: true, draftsAvailable: true, askKinds: ["eta"], facts: { truckUnit: "412" } } });
     expect(await readBrokerMailDetail(rec.client, ORG, ASEN, true, MSG)).toMatchObject({ ok: true, value: { isOwner: false } });
+  });
+
+  it("the panel carries the email's text to its owner and to a holder of see-all", async () => {
+    expect(await readBrokerMailDetail(rec.client, ORG, IVO, false, MSG)).toMatchObject({ ok: true, value: { text: TEXT, textMissing: null } });
+    expect(await readBrokerMailDetail(rec.client, ORG, ASEN, true, MSG)).toMatchObject({ ok: true, value: { text: TEXT } });
+    const q = rec.queries.find((x) => x.table === "broker_mail_bodies");
+    expect(JSON.stringify(q)).toContain(MSG);
+    expectOrgScoped(rec, ORG);
+  });
+
+  it("a colleague without see-all is refused before the email's text is read at all", async () => {
+    const r = await readBrokerMailDetail(rec.client, ORG, ASEN, false, MSG);
+    expect(JSON.stringify(r)).not.toContain("ETA on this one");
+    expect(rec.queries.some((x) => x.table === "broker_mail_bodies")).toBe(false);
+  });
+
+  it("with no text, the panel says why: never kept, or no longer held", async () => {
+    bodies = [];
+    expect(await readBrokerMailDetail(rec.client, ORG, IVO, false, MSG)).toMatchObject({ ok: true, value: { text: null, textMissing: "gone" } });
+    kind = "other";
+    expect(await readBrokerMailDetail(rec.client, ORG, IVO, false, MSG)).toMatchObject({ ok: true, value: { text: null, textMissing: "not_kept" } });
   });
 });
 

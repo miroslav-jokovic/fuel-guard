@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from "vue";
-import { BROKER_MAIL_ASK_LABELS, BROKER_MAIL_DRAFT_STATE_LABELS, formatDisplayDateTime, type BrokerMailCompose, type BrokerMailLoadFacts } from "@silvicom/shared";
+import { BROKER_MAIL_ASK_LABELS, BROKER_MAIL_DRAFT_STATE_LABELS, BROKER_MAIL_TEXT_MISSING_LABELS, formatDisplayDateTime, type BrokerMailCompose, type BrokerMailLoadFacts } from "@silvicom/shared";
 import { AppBadge, AppButton, AppCallout, AppFormField, AppTextarea, FactList, QueryState, type Fact } from "@silvicom/ui";
 import SlideOver from "@/components/SlideOver.vue";
 import { useToastStore } from "@/stores/toast";
 import { useBrokerMailDetail, useCloseBrokerMail, useComposeDraft, useQueueDraft } from "./useBrokerMail";
 
 /**
- * One broker email (BROKER-MAIL-READER-PLAN P4, D-BMR11; the mockup's panel). What the broker asks,
+ * One broker email (BROKER-MAIL-READER-PLAN P4, D-BMR11; the mockup's panel). What the broker wrote
+ * (BROKER-MAIL-WORKER-PLAN BMW-20: plain text, so nothing in it is a link, an image or markup), what they ask,
  * the load as the Dispatch board shows it, and the reply draft: 360 writes it from those facts only,
  * the dispatcher reads and edits it, and "Put draft in Outlook" makes it a reply DRAFT in their own
  * Outlook, in the same thread. 360 never sends — they press Send in Outlook, and the row closes itself.
@@ -24,7 +25,16 @@ const closeIt = useCloseBrokerMail();
 
 const proposal = ref<BrokerMailCompose | null>(null);
 const text = ref("");
-watch(() => props.messageId, () => { proposal.value = null; text.value = ""; });
+watch(() => props.messageId, () => { proposal.value = null; text.value = ""; showAll.value = false; });
+
+/** A long email opens cut, so the load and the reply stay within reach. */
+const TEXT_PREVIEW = 900;
+const showAll = ref(false);
+const longText = computed(() => (data.value?.text?.length ?? 0) > TEXT_PREVIEW);
+const emailText = computed(() => {
+  const t = data.value?.text ?? "";
+  return longText.value && !showAll.value ? `${t.slice(0, TEXT_PREVIEW).trimEnd()}…` : t;
+});
 
 const open = computed(() => data.value?.threadState === "waiting");
 const draftOpen = computed(() => data.value?.draft && ["queued", "claimed", "in_outlook"].includes(data.value.draft.state));
@@ -80,12 +90,21 @@ async function onClose(how: "closed_by_phone" | "closed_not_for_us") {
   <SlideOver :open="messageId !== null" :title="data?.fromAddress ?? 'Broker email'" :description="data?.subject ?? undefined" size="lg" @close="emit('close')">
     <QueryState :loading="isLoading" :error="isError ? error : null" :retrying="isFetching" loading-text="Opening the email…" error-text="Could not open the email." @retry="refetch()">
       <div v-if="data" class="space-y-6">
+        <section aria-labelledby="bm-text">
+          <h3 id="bm-text" class="text-sm font-semibold text-ink">Email</h3>
+          <p class="mt-1 text-xs text-ink-tertiary">Received {{ formatDisplayDateTime(data.receivedAt) }}</p>
+          <template v-if="data.text">
+            <p class="mt-2 whitespace-pre-line break-words text-sm text-ink" data-test="email-text">{{ emailText }}</p>
+            <AppButton v-if="longText" class="mt-2" variant="link" @click="showAll = !showAll">{{ showAll ? "Show less" : "Show the whole email" }}</AppButton>
+          </template>
+          <p v-else-if="data.textMissing" class="mt-2 text-sm text-ink-muted" data-test="email-text-missing">{{ BROKER_MAIL_TEXT_MISSING_LABELS[data.textMissing] }}</p>
+        </section>
+
         <section aria-labelledby="bm-ask">
           <h3 id="bm-ask" class="text-sm font-semibold text-ink">Asking for</h3>
           <div class="mt-2 flex flex-wrap gap-2">
             <AppBadge v-for="k in data.askKinds.length ? data.askKinds : (['other'] as const)" :key="k" tone="neutral">{{ BROKER_MAIL_ASK_LABELS[k] }}</AppBadge>
           </div>
-          <p class="mt-1 text-xs text-ink-tertiary">Received {{ formatDisplayDateTime(data.receivedAt) }}. 360 keeps no email text; open the email in Outlook to read it.</p>
         </section>
 
         <section aria-labelledby="bm-load">

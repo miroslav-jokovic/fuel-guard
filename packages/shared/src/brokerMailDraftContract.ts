@@ -65,6 +65,18 @@ export const brokerMailDraftSchema = z.object({
 });
 export type BrokerMailDraft = z.infer<typeof brokerMailDraftSchema>;
 
+/**
+ * Why an email has no text in 360 (0751): `not_kept` — it is not about one of our loads, so its text was never
+ * stored (audit A3: it may be a person's own mail); `gone` — it is about a load and no text is held, because the
+ * week it is kept is over or it arrived while text reading was off.
+ */
+export const BROKER_MAIL_TEXT_MISSING = ["not_kept", "gone"] as const;
+export type BrokerMailTextMissing = (typeof BROKER_MAIL_TEXT_MISSING)[number];
+export const BROKER_MAIL_TEXT_MISSING_LABELS: Record<BrokerMailTextMissing, string> = {
+  not_kept: "360 keeps the text only of emails about our loads. Open this one in Outlook to read it.",
+  gone: "360 keeps an email's text for seven days and does not have this one. Open it in Outlook to read it.",
+};
+
 /** `GET /api/broker-mail/messages/:id` — the panel. */
 export const brokerMailDetailSchema = z.object({
   id,
@@ -73,6 +85,12 @@ export const brokerMailDetailSchema = z.object({
   subject: z.string().nullable(),
   threadState: z.string(),
   askKinds: z.array(z.enum(BROKER_MAIL_ASK_KINDS)),
+  /**
+   * The sender's own words (BROKER-MAIL-WORKER-PLAN BMW-20, owner ruling R3), shown as plain text and never
+   * given to the draft. Null when 360 holds none, and `textMissing` then says why.
+   */
+  text: z.string().nullable(),
+  textMissing: z.enum(BROKER_MAIL_TEXT_MISSING).nullable(),
   load: z.object({ id, ref: z.string().nullable() }).nullable(),
   facts: brokerMailLoadFactsSchema.nullable(),
   /** The newest draft for this email, if any. */
